@@ -1,24 +1,20 @@
 // src/screens/booking/BookingStep1Screen.js
 // Author: Kiran Khadka, Contact: +977-9869756622, Mail: therealkiranda@gmail.com
 // © 2026 Kiran Khadka. All rights reserved.
+import AppStatusBar from '../../components/ui/AppStatusBar';
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Modal, ActivityIndicator, StatusBar, Image,
+  Modal, ActivityIndicator, Image,
 } from 'react-native';
 import { useTheme } from '../../context/ThemeContext';
 import { useBooking, formatPrice } from '../../context/BookingContext';
 import api from '../../services/api';
+import { imgUrl } from '../../services/config';
+import { roomName, roomPrice, roomImages, roomAvailable, roomSoldOut, todayStr } from '../../utils/rooms';
 
 const MONTHS_FULL = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const DAYS = ['Su','Mo','Tu','We','Th','Fr','Sa'];
-const API_BASE = 'https://hotel.primelogic.com.np';
-
-function imgUrl(path) {
-  if (!path) return null;
-  if (path.startsWith('http')) return path;
-  return `${API_BASE}/${path}`;
-}
 
 function addDays(dateStr, n) {
   const d = new Date(dateStr);
@@ -290,8 +286,8 @@ const ctrStyles = StyleSheet.create({
 });
 
 function RoomChip({ room, selected, onPress, currency, theme }) {
-  const price = room.base_price || 0;
-  const url   = imgUrl(room.images?.[0]?.image_path);
+  const price = roomPrice(room);
+  const url   = imgUrl(roomImages(room)[0]);
   return (
     <TouchableOpacity
       style={[
@@ -310,10 +306,10 @@ function RoomChip({ room, selected, onPress, currency, theme }) {
       }
       <View style={chipStyles.info}>
         <Text style={[chipStyles.num, { color: selected ? '#fff' : theme.primary }]}>
-          {room.room_number ? `Room ${room.room_number}` : room.category_name}
+          {roomName(room)}
         </Text>
         <Text style={[chipStyles.type, { color: selected ? 'rgba(255,255,255,0.75)' : theme.textLight }]} numberOfLines={1}>
-          {room.category_name}
+          {room.availability ? `${room.availability.available_rooms} left` : (room.bed_type || '')}
         </Text>
         <Text style={[chipStyles.price, { color: selected ? theme.secondary : theme.primary }]}>
           {formatPrice(price, currency)}/night
@@ -348,29 +344,28 @@ export default function BookingStep1Screen({ navigation, route }) {
     if (booking.checkIn && booking.checkOut && booking.checkIn < booking.checkOut) {
       setLoadingRooms(true);
       setAvailableRooms([]);
+      // The website returns room CATEGORIES with an `availability` block when dates are sent
+      // (there is no /rooms/available endpoint). The exact room is assigned at booking time.
       const doFetch = async () => {
         try {
-          const r = await api.get('/rooms/available', {
-            params: { check_in: booking.checkIn, check_out: booking.checkOut },
+          const r = await api.get('/rooms', {
+            params: {
+              check_in: booking.checkIn, check_out: booking.checkOut,
+              adults: booking.adults || 1, children: booking.children || 0,
+            },
           });
-          return Array.isArray(r.data) ? r.data : (r.data?.data || r.data?.rooms || []);
-        } catch {
-          try {
-            const r = await api.get('/rooms');
-            const all = Array.isArray(r.data) ? r.data : (r.data?.data || r.data?.rooms || []);
-            return all.filter(rm => rm.status !== 'maintenance');
-          } catch { return []; }
-        }
+          const all = Array.isArray(r.data) ? r.data : (r.data?.data || r.data?.rooms || []);
+          return all.filter(roomAvailable);
+        } catch { return []; }
       };
       doFetch().then(data => {
         setAvailableRooms(data);
-        if (preselected) {
-          const match = data.find(x => x.id === preselected.id);
-          if (match) updateBooking({ room: match });
-        }
+        const keep = booking.room && data.find(x => x.id === booking.room.id);
+        if (keep) updateBooking({ room: keep });
+        else if (booking.room) updateBooking({ room: null }); // selected category sold out for these dates
       }).finally(() => setLoadingRooms(false));
     }
-  }, [booking.checkIn, booking.checkOut]);
+  }, [booking.checkIn, booking.checkOut, booking.adults, booking.children]);
 
   const canProceed = booking.checkIn && booking.checkOut
     && booking.checkIn < booking.checkOut && booking.room;
@@ -378,7 +373,7 @@ export default function BookingStep1Screen({ navigation, route }) {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <StatusBar barStyle="light-content" backgroundColor={theme.primary} />
+      <AppStatusBar barStyle="light-content" backgroundColor={theme.primary} />
       <View style={[styles.header, { backgroundColor: theme.primary }]}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
           <Text style={styles.backText}>←</Text>
@@ -456,10 +451,10 @@ export default function BookingStep1Screen({ navigation, route }) {
             <View style={[styles.selectedBox, { borderColor: theme.primary, backgroundColor: theme.primary + '08' }]}>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.selectedTitle, { color: theme.primary }]}>
-                  ✅ {booking.room.room_number ? `Room ${booking.room.room_number}` : ''} {booking.room.category_name || ''}
+                  ✅ {roomName(booking.room)}
                 </Text>
                 <Text style={[styles.selectedSub, { color: theme.textLight }]}>
-                  {formatPrice(booking.room.base_price || 0, currency)}/night
+                  {formatPrice(roomPrice(booking.room), currency)}/night
                   {booking.room.floor ? ` · Floor ${booking.room.floor}` : ''}
                 </Text>
               </View>

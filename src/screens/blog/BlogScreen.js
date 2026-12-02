@@ -1,15 +1,17 @@
 // src/screens/blog/BlogScreen.js
 // Author: Kiran Khadka, Contact: +977-9869756622, Mail: therealkiranda@gmail.com
 // © 2026 Kiran Khadka. All rights reserved.
+import AppStatusBar from '../../components/ui/AppStatusBar';
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, StyleSheet, FlatList, Image,
-  TouchableOpacity, StatusBar, RefreshControl,
+  TouchableOpacity, RefreshControl,
 } from 'react-native';
 import { useTheme } from '../../context/ThemeContext';
 import AnimatedCard from '../../components/ui/AnimatedCard';
 import { SkeletonBox } from '../../components/ui/SkeletonLoader';
 import api from '../../services/api';
+import { imgUrl as imgUrlOf } from '../../services/config';
 
 function BlogSkeleton() {
   return (
@@ -39,8 +41,7 @@ export default function BlogScreen({ navigation }) {
   useEffect(() => { fetchPosts(); }, []);
 
   const renderPost = ({ item: post, index }) => {
-    const imgUrl = post.featured_image
-      ? `https://hotel.primelogic.com.np/${post.featured_image}` : null;
+    const imgUrl = imgUrlOf(post.featured_image);
     const date = post.published_at
       ? new Date(post.published_at).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
       : '';
@@ -81,7 +82,7 @@ export default function BlogScreen({ navigation }) {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <StatusBar barStyle="light-content" backgroundColor={theme.primary} />
+      <AppStatusBar barStyle="light-content" backgroundColor={theme.primary} />
       <View style={[styles.header, { backgroundColor: theme.primary }]}>
         <Text style={styles.headerTitle}>Our Blog</Text>
         <Text style={styles.headerSub}>Stories, tips & {hotel.name ? `${hotel.name} updates` : 'hotel updates'}</Text>

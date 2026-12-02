@@ -1,22 +1,43 @@
 // src/screens/blog/BlogPostScreen.js
 // Author: Kiran Khadka, Contact: +977-9869756622, Mail: therealkiranda@gmail.com
 // © 2026 Kiran Khadka. All rights reserved.
-import React from 'react';
-import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, StatusBar } from 'react-native';
+import AppStatusBar from '../../components/ui/AppStatusBar';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity } from 'react-native';
 import { useTheme } from '../../context/ThemeContext';
+import api from '../../services/api';
+import { imgUrl as imgUrlOf } from '../../services/config';
+
+// Blog content is stored as HTML on the website; show it as readable plain text.
+function htmlToText(html = '') {
+  return String(html)
+    .replace(/<\s*br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|h[1-6]|li|blockquote)>/gi, '\n\n')
+    .replace(/<li[^>]*>/gi, '• ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
 
 export default function BlogPostScreen({ route, navigation }) {
-  const { post }   = route.params;
+  const { post: listPost } = route.params;
   const { theme }  = useTheme();
-  const imgUrl     = post.featured_image
-    ? `https://hotel.primelogic.com.np/${post.featured_image}` : null;
+  const [post, setPost] = useState(listPost);
+  // The list endpoint has no body; load the full post by slug.
+  useEffect(() => {
+    if (!listPost?.slug) return;
+    api.get(`/public/blog/${listPost.slug}`).then(r => setPost(p => ({ ...p, ...r.data }))).catch(() => {});
+  }, [listPost?.slug]);
+  const imgUrl     = imgUrlOf(post.featured_image);
   const date = post.published_at
     ? new Date(post.published_at).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
     : '';
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
+      <AppStatusBar barStyle="light-content" backgroundColor="transparent" translucent />
       <ScrollView showsVerticalScrollIndicator={false}>
         <View style={styles.heroBox}>
           {imgUrl
@@ -37,11 +58,11 @@ export default function BlogPostScreen({ route, navigation }) {
           )}
           <Text style={[styles.title, { color: theme.primary }]}>{post.title}</Text>
           <View style={[styles.metaRow, { borderBottomColor: theme.border }]}>
-            {post.author && <Text style={[styles.author, { color: theme.textLight }]}>✍️ {post.author}</Text>}
+            {(post.author_name || post.author) && <Text style={[styles.author, { color: theme.textLight }]}>✍️ {post.author_name || post.author}</Text>}
             {date && <Text style={[styles.date, { color: theme.secondary }]}>{date}</Text>}
           </View>
           <Text style={[styles.content, { color: theme.text }]}>
-            {post.content || post.body || post.excerpt || ''}
+            {htmlToText(post.content || post.body || post.excerpt || '')}
           </Text>
         </View>
       </ScrollView>

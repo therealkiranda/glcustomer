@@ -1,18 +1,22 @@
 // src/screens/booking/BookingSuccessScreen.js
 // Author: Kiran Khadka, Contact: +977-9869756622, Mail: therealkiranda@gmail.com
 // © 2026 Kiran Khadka. All rights reserved.
+import AppStatusBar from '../../components/ui/AppStatusBar';
 import React, { useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, StatusBar } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import Animated, {
   useSharedValue, useAnimatedStyle, withDelay, withTiming, withSpring, Easing,
 } from 'react-native-reanimated';
 import { useTheme } from '../../context/ThemeContext';
+import { useBooking, formatPrice } from '../../context/BookingContext';
 
 export default function BookingSuccessScreen({ route, navigation }) {
   const { theme }           = useTheme();
+  const { currency }        = useBooking();
   const bookingData         = route.params?.booking || {};
   const ref                 = bookingData.booking_reference || bookingData.reference || '—';
   const total               = bookingData.total_amount;
+  const invoice             = bookingData.invoice_number;
 
   const checkScale   = useSharedValue(0);
   const checkOpacity = useSharedValue(0);
@@ -31,7 +35,7 @@ export default function BookingSuccessScreen({ route, navigation }) {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.primary }]}>
-      <StatusBar barStyle="light-content" backgroundColor={theme.primary} />
+      <AppStatusBar barStyle="light-content" backgroundColor={theme.primary} />
 
       <Animated.View style={[styles.checkCircle, { borderColor: theme.secondary }, checkStyle]}>
         <Text style={styles.checkEmoji}>✅</Text>
@@ -46,7 +50,8 @@ export default function BookingSuccessScreen({ route, navigation }) {
         <View style={[styles.refCard, { backgroundColor: 'rgba(255,255,255,0.1)', borderColor: theme.secondary + '40' }]}>
           <Text style={[styles.refLabel, { color: 'rgba(255,255,255,0.6)' }]}>BOOKING REFERENCE</Text>
           <Text style={[styles.refCode, { color: theme.secondary }]}>{ref}</Text>
-          {total && <Text style={[styles.refTotal, { color: 'rgba(255,255,255,0.8)' }]}>Total: {total}</Text>}
+          {invoice ? <Text style={[styles.refTotal, { color: 'rgba(255,255,255,0.8)' }]}>Invoice: {invoice}</Text> : null}
+          {total ? <Text style={[styles.refTotal, { color: 'rgba(255,255,255,0.8)' }]}>Total: {formatPrice(Number(total), currency)}</Text> : null}
         </View>
 
         <Text style={[styles.note, { color: 'rgba(255,255,255,0.6)' }]}>

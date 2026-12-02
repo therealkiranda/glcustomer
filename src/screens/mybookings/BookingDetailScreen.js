@@ -1,14 +1,16 @@
 // src/screens/mybookings/BookingDetailScreen.js
 // Author: Kiran Khadka, Contact: +977-9869756622, Mail: therealkiranda@gmail.com
 // © 2026 Kiran Khadka. All rights reserved.
+import AppStatusBar from '../../components/ui/AppStatusBar';
 import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Image, Alert, ActivityIndicator, StatusBar, TextInput,
+  Image, Alert, ActivityIndicator, TextInput, Linking,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useTheme } from '../../context/ThemeContext';
 import { useBooking, formatPrice } from '../../context/BookingContext';
+import { useAuth } from '../../context/AuthContext';
 import StatusBadge from '../../components/ui/StatusBadge';
 import api from '../../services/api';
 
@@ -41,6 +43,7 @@ export default function BookingDetailScreen({ route, navigation }) {
   const { booking: b }   = route.params;
   const { theme, hotel } = useTheme();
   const { currency }     = useBooking();
+  const { user }         = useAuth();
 
   const [proofUri, setProofUri]         = useState(null);
   const [uploading, setUploading]       = useState(false);
@@ -52,14 +55,14 @@ export default function BookingDetailScreen({ route, navigation }) {
 
   const canCancel  = ['pending', 'confirmed'].includes(b.status);
   const canReview  = b.status === 'checked_out' && !reviewDone;
-  const needsProof = b.payment_status === 'pending' && b.payment_method !== 'cash';
+  const needsProof = b.payment_status === 'unpaid' && b.payment_method !== 'cash';
   const amount     = b.total_amount ? Number(b.total_amount) : null;
 
   const pickAndUpload = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') { Alert.alert('Permission Required', 'Please allow photo access.'); return; }
     const r = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ['images'],
       quality: 0.85,
     });
     if (r.canceled) return;
@@ -69,7 +72,7 @@ export default function BookingDetailScreen({ route, navigation }) {
     try {
       const fd = new FormData();
       fd.append('booking_reference', b.booking_reference);
-      fd.append('payment_proof', { uri, name: 'proof.jpg', type: 'image/jpeg' });
+      fd.append('proof', { uri, name: 'proof.jpg', type: 'image/jpeg' });
       await api.post('/payments/upload-proof', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
       Alert.alert('✅ Uploaded', 'Payment proof uploaded. We will verify it shortly.');
     } catch {
@@ -77,27 +80,18 @@ export default function BookingDetailScreen({ route, navigation }) {
     } finally { setUploading(false); }
   };
 
+  // The website has no customer self-cancel endpoint (cancellations are handled by the hotel
+  // from the admin panel), so the app guides the guest to contact the hotel instead.
   const handleCancel = () => {
+    const buttons = [];
+    if (hotel?.phone) buttons.push({ text: `Call ${hotel.phone}`, onPress: () => Linking.openURL(`tel:${hotel.phone}`) });
+    if (hotel?.email) buttons.push({ text: 'Email hotel', onPress: () => Linking.openURL(`mailto:${hotel.email}?subject=${encodeURIComponent(`Cancellation request ${b.booking_reference}`)}`) });
+    buttons.push({ text: 'Close', style: 'cancel' });
     Alert.alert(
-      'Cancel Booking',
-      `Cancel booking #${b.booking_reference}?\n\nThis action cannot be undone.`,
-      [
-        { text: 'Keep Booking', style: 'cancel' },
-        {
-          text: 'Yes, Cancel', style: 'destructive', onPress: async () => {
-            setCancelling(true);
-            try {
-              // Fix: use booking id for the modify endpoint
-              await api.put(`/bookings/${b.id}/cancel`);
-              Alert.alert('Booking Cancelled', 'Your booking has been cancelled.', [
-                { text: 'OK', onPress: () => navigation.goBack() },
-              ]);
-            } catch {
-              Alert.alert('Error', 'Could not cancel. Please contact the hotel directly.');
-            } finally { setCancelling(false); }
-          },
-        },
-      ],
+      'Request Cancellation',
+      `To cancel booking #${b.booking_reference}, please contact the hotel.` +
+        (hotel?.cancellation_policy ? `\n\n${hotel.cancellation_policy}` : ''),
+      buttons,
     );
   };
 
@@ -109,10 +103,10 @@ export default function BookingDetailScreen({ route, navigation }) {
     setSubmittingReview(true);
     try {
       await api.post('/public/reviews', {
-        booking_id:        b.id,
-        booking_reference: b.booking_reference,
-        rating,
-        review:            reviewText.trim(),
+        booking_id:     b.id,
+        guest_name:     `${b.guest_first_name || user?.first_name || ''} ${b.guest_last_name || user?.last_name || ''}`.trim() || 'Guest',
+        rating_overall: rating,
+        comment:        reviewText.trim(),
       });
       setReviewDone(true);
       Alert.alert('Thank You! 🙏', 'Your review has been submitted and will appear after approval.');
@@ -123,7 +117,7 @@ export default function BookingDetailScreen({ route, navigation }) {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <StatusBar barStyle="light-content" backgroundColor={theme.primary} />
+      <AppStatusBar barStyle="light-content" backgroundColor={theme.primary} />
 
       <View style={[styles.header, { backgroundColor: theme.primary }]}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
@@ -139,7 +133,7 @@ export default function BookingDetailScreen({ route, navigation }) {
         <View style={[styles.heroCard, { backgroundColor: theme.primary }]}>
           <Text style={[styles.heroLabel, { color: 'rgba(255,255,255,0.6)' }]}>BOOKING REFERENCE</Text>
           <Text style={[styles.heroRef, { color: theme.secondary }]}>#{b.booking_reference}</Text>
-          <Text style={[styles.heroRoom, { color: '#fff' }]}>{b.room_name || `Room ${b.room_number}`}</Text>
+          <Text style={[styles.heroRoom, { color: '#fff' }]}>{b.room_name || 'Room'}</Text>
         </View>
 
         {/* Stay Details */}
@@ -233,8 +227,8 @@ export default function BookingDetailScreen({ route, navigation }) {
             {cancelling
               ? <ActivityIndicator color="#dc2626" />
               : <>
-                  <Text style={styles.cancelBtnText}>Cancel Booking</Text>
-                  <Text style={styles.cancelBtnSub}>This action cannot be undone</Text>
+                  <Text style={styles.cancelBtnText}>Request Cancellation</Text>
+                  <Text style={styles.cancelBtnSub}>Contact the hotel to cancel</Text>
                 </>
             }
           </TouchableOpacity>

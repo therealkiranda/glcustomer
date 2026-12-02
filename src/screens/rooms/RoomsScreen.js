@@ -1,29 +1,26 @@
 // src/screens/rooms/RoomsScreen.js
 // Author: Kiran Khadka, Contact: +977-9869756622, Mail: therealkiranda@gmail.com
 // © 2026 Kiran Khadka. All rights reserved.
+import AppStatusBar from '../../components/ui/AppStatusBar';
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity,
-  TextInput, ScrollView, Image, StatusBar, RefreshControl,
+  TextInput, ScrollView, Image, RefreshControl,
 } from 'react-native';
 import { useTheme } from '../../context/ThemeContext';
 import { useBooking, formatPrice } from '../../context/BookingContext';
 import AnimatedCard from '../../components/ui/AnimatedCard';
 import { RoomCardSkeleton } from '../../components/ui/SkeletonLoader';
 import api from '../../services/api';
+import { imgUrl } from '../../services/config';
+import { roomName, roomPrice, roomImages, roomAvailable, roomSoldOut, todayStr } from '../../utils/rooms';
 
-const API_BASE = 'https://hotel.primelogic.com.np';
 
-function imgUrl(path) {
-  if (!path) return null;
-  if (path.startsWith('http')) return path;
-  return `${API_BASE}/${path}`;
-}
-
+// The API returns room categories. We ask for tonight's availability so the filter is meaningful.
 const FILTERS = [
   { key: 'all',       label: 'All' },
-  { key: 'available', label: '✓ Available' },
-  { key: 'occupied',  label: 'Occupied' },
+  { key: 'available', label: '✓ Available tonight' },
+  { key: 'soldout',   label: 'Sold out' },
 ];
 
 export default function RoomsScreen({ navigation }) {
@@ -37,7 +34,7 @@ export default function RoomsScreen({ navigation }) {
 
   const fetchRooms = useCallback(async () => {
     try {
-      const res = await api.get('/rooms');
+      const res = await api.get('/rooms', { params: { check_in: todayStr(0), check_out: todayStr(1) } });
       const d   = res.data;
       setRooms(Array.isArray(d) ? d : (d?.data || d?.rooms || []));
     } catch {}
@@ -48,15 +45,17 @@ export default function RoomsScreen({ navigation }) {
 
   const filtered = rooms.filter(r => {
     const q           = search.toLowerCase();
-    const matchSearch = !q || (r.name || r.category_name || '').toLowerCase().includes(q)
-                            || String(r.room_number || '').includes(q);
-    const matchFilter = filter === 'all' || r.status === filter;
+    const matchSearch = !q || roomName(r).toLowerCase().includes(q)
+                            || String(r.bed_type || '').toLowerCase().includes(q);
+    const matchFilter = filter === 'all'
+      || (filter === 'available' && roomAvailable(r))
+      || (filter === 'soldout' && roomSoldOut(r));
     return matchSearch && matchFilter;
   });
 
   const renderRoom = ({ item: room, index }) => {
-    const price = room.base_price || room.price_per_night || 0;
-    const url   = imgUrl(room.images?.[0]?.image_path);
+    const price = roomPrice(room);
+    const url   = imgUrl(roomImages(room)[0]);
 
     return (
       <AnimatedCard
@@ -75,7 +74,7 @@ export default function RoomsScreen({ navigation }) {
             <Text style={[styles.price, { color: theme.primary }]}>{formatPrice(price, currency)}</Text>
             <Text style={[styles.perNight, { color: theme.textLight }]}>/night</Text>
           </View>
-          {room.status === 'available' && (
+          {roomAvailable(room) && (
             <View style={[styles.availBadge, { backgroundColor: '#065f46' }]}>
               <Text style={styles.availText}>AVAILABLE</Text>
             </View>
@@ -90,7 +89,7 @@ export default function RoomsScreen({ navigation }) {
         <View style={styles.info}>
           <View style={styles.infoTop}>
             <Text style={[styles.name, { color: theme.primary }]} numberOfLines={1}>
-              {room.name || room.category_name}
+              {roomName(room)}
             </Text>
             {room.room_number && (
               <View style={[styles.roomNumBadge, { backgroundColor: theme.primary + '12' }]}>
@@ -144,7 +143,7 @@ export default function RoomsScreen({ navigation }) {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <StatusBar barStyle="light-content" backgroundColor={theme.primary} />
+      <AppStatusBar barStyle="light-content" backgroundColor={theme.primary} />
 
       <View style={[styles.header, { backgroundColor: theme.primary }]}>
         <Text style={styles.headerTitle}>Our Rooms</Text>
@@ -157,7 +156,7 @@ export default function RoomsScreen({ navigation }) {
         <Text style={styles.searchIcon}>🔍</Text>
         <TextInput
           style={[styles.searchInput, { color: theme.text }]}
-          placeholder="Search by name or room number…"
+          placeholder="Search rooms…"
           placeholderTextColor={theme.textLight}
           value={search}
           onChangeText={setSearch}

@@ -1,27 +1,23 @@
 // src/screens/rooms/RoomDetailScreen.js
 // Author: Kiran Khadka, Contact: +977-9869756622, Mail: therealkiranda@gmail.com
 // © 2026 Kiran Khadka. All rights reserved.
+import AppStatusBar from '../../components/ui/AppStatusBar';
 import React, { useState } from 'react';
+import { Alert } from 'react-native';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Dimensions, Image, StatusBar,
-} from 'react-native';
+  Dimensions, Image, } from 'react-native';
 import Animated, {
   useSharedValue, useAnimatedScrollHandler, useAnimatedStyle,
   interpolate, Extrapolation,
 } from 'react-native-reanimated';
 import { useTheme } from '../../context/ThemeContext';
 import { useBooking, formatPrice } from '../../context/BookingContext';
+import { imgUrl } from '../../services/config';
+import { roomName, roomPrice, roomImages, roomAvailable } from '../../utils/rooms';
 
 const { width } = Dimensions.get('window');
 const HERO = 340;
-const API_BASE = 'https://hotel.primelogic.com.np';
-
-function imgUrl(path) {
-  if (!path) return null;
-  if (path.startsWith('http')) return path;
-  return `${API_BASE}/${path}`;
-}
 
 function PriceRow({ label, value, last, theme }) {
   return (
@@ -34,7 +30,7 @@ function PriceRow({ label, value, last, theme }) {
 
 export default function RoomDetailScreen({ route, navigation }) {
   const { room }     = route.params;
-  const { theme }    = useTheme();
+  const { theme, hotel } = useTheme();
   const { currency } = useBooking();
   const [imgIdx, setImgIdx] = useState(0);
   const scrollY = useSharedValue(0);
@@ -50,14 +46,14 @@ export default function RoomDetailScreen({ route, navigation }) {
     opacity: interpolate(scrollY.value, [0, 120], [1, 0.3], Extrapolation.CLAMP),
   }));
 
-  const price     = room.base_price || room.price_per_night || 0;
-  const images    = room.images || [];
+  const price     = roomPrice(room);
+  const images    = roomImages(room);
   const amenities = room.amenities || room.facilities || [];
   const total     = price * 1.23;
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
+      <AppStatusBar barStyle="light-content" backgroundColor="transparent" translucent />
 
       <Animated.ScrollView
         onScroll={scrollHandler}
@@ -69,7 +65,7 @@ export default function RoomDetailScreen({ route, navigation }) {
           <Animated.View style={[StyleSheet.absoluteFill, heroStyle]}>
             {images.length > 0
               ? <Image
-                  source={{ uri: imgUrl(images[imgIdx]?.image_path) }}
+                  source={{ uri: imgUrl(images[imgIdx]) }}
                   style={styles.mainImage}
                 />
               : <View style={[styles.mainImage, { backgroundColor: theme.primary, alignItems: 'center', justifyContent: 'center' }]}>
@@ -100,7 +96,7 @@ export default function RoomDetailScreen({ route, navigation }) {
               {images.map((img, i) => (
                 <TouchableOpacity key={i} onPress={() => setImgIdx(i)}>
                   <Image
-                    source={{ uri: imgUrl(img.image_path) }}
+                    source={{ uri: imgUrl(img) }}
                     style={[
                       styles.thumb,
                       i === imgIdx && { borderColor: theme.secondary, borderWidth: 2.5, opacity: 1 },
@@ -118,13 +114,14 @@ export default function RoomDetailScreen({ route, navigation }) {
           <View style={styles.titleRow}>
             <View style={{ flex: 1 }}>
               <Text style={[styles.roomName, { color: theme.primary }]}>
-                {room.name || room.category_name}
+                {roomName(room)}
               </Text>
               {room.room_number && (
                 <Text style={[styles.roomNum, { color: theme.textLight }]}>Room #{room.room_number}</Text>
               )}
             </View>
-            {room.status === 'available' && (
+            {room.availability && roomAvailable(room) && (
+
               <View style={[styles.statusBadge, { backgroundColor: '#d1fae5' }]}>
                 <Text style={[styles.statusText, { color: '#065f46' }]}>● Available</Text>
               </View>
@@ -182,12 +179,13 @@ export default function RoomDetailScreen({ route, navigation }) {
           <View style={[styles.section, { backgroundColor: theme.white }]}>
             <Text style={[styles.sectionTitle, { color: theme.primary }]}>Policies</Text>
             {[
-              ['🕐', 'Check-in', 'From 14:00'],
-              ['🕙', 'Check-out', 'Until 12:00'],
-              ['🚭', 'Smoking', 'Not permitted'],
-              ['🐾', 'Pets', 'Not allowed'],
-              ['❌', 'Cancellation', 'Free up to 24h before arrival'],
-            ].map(([icon, label, val]) => (
+              ['🕐', 'Check-in', hotel?.check_in_time ? `From ${String(hotel.check_in_time).slice(0, 5)}` : 'From 14:00'],
+              ['🕙', 'Check-out', hotel?.check_out_time ? `Until ${String(hotel.check_out_time).slice(0, 5)}` : 'Until 12:00'],
+              hotel?.smoking_policy ? ['🚭', 'Smoking', hotel.smoking_policy] : null,
+              hotel?.pet_policy ? ['🐾', 'Pets', hotel.pet_policy] : null,
+              hotel?.children_policy ? ['👶', 'Children', hotel.children_policy] : null,
+              hotel?.cancellation_policy ? ['❌', 'Cancellation', hotel.cancellation_policy] : null,
+            ].filter(Boolean).map(([icon, label, val]) => (
               <View key={label} style={[styles.policyRow, { borderBottomColor: theme.border }]}>
                 <Text style={styles.policyIcon}>{icon}</Text>
                 <Text style={[styles.policyLabel, { color: theme.textLight }]}>{label}</Text>
@@ -208,7 +206,13 @@ export default function RoomDetailScreen({ route, navigation }) {
         </View>
         <TouchableOpacity
           style={[styles.bookBtn, { backgroundColor: theme.primary }]}
-          onPress={() => navigation.navigate('BookingFlow', { screen: 'Step1', params: { room } })}
+          onPress={() => {
+            if (hotel?.booking_system_enabled === 0 || hotel?.booking_system_enabled === false) {
+              Alert.alert('Online booking unavailable', hotel.maintenance_message || 'Online booking is temporarily unavailable. Please contact the hotel.');
+              return;
+            }
+            navigation.navigate('BookingFlow', { screen: 'Step1', params: { room } });
+          }}
           activeOpacity={0.85}
         >
           <Text style={[styles.bookBtnText, { color: theme.secondary }]}>Book This Room →</Text>

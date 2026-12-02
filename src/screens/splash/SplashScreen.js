@@ -1,8 +1,9 @@
 // src/screens/splash/SplashScreen.js
 // Author: Kiran Khadka, Contact: +977-9869756622, Mail: therealkiranda@gmail.com
 // © 2026 Kiran Khadka. All rights reserved.
+import AppStatusBar from '../../components/ui/AppStatusBar';
 import React, { useEffect, useState, useRef } from 'react';
-import { View, Text, StyleSheet, StatusBar } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import Animated, {
   useSharedValue, useAnimatedStyle, withTiming, withDelay, Easing,
 } from 'react-native-reanimated';
@@ -119,7 +120,7 @@ export default function SplashScreen({ navigation }) {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.primary }]}>
-      <StatusBar barStyle="light-content" backgroundColor={theme.primary} />
+      <AppStatusBar barStyle="light-content" backgroundColor={theme.primary} />
 
       <Animated.View style={[styles.logoBox, logoStyle]}>
         <View style={[styles.logoOuter, { borderColor: theme.secondary + '60' }]}>

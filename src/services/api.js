@@ -3,9 +3,10 @@
 // © 2026 Kiran Khadka. All rights reserved.
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { API_URL } from './config';
 
 const api = axios.create({
-  baseURL: 'https://hotel.primelogic.com.np/api',
+  baseURL: API_URL,
   timeout: 15000,
   headers: { 'Content-Type': 'application/json' },
 });

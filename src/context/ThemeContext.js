@@ -40,24 +40,25 @@ export const ThemeProvider = ({ children }) => {
         // Backend returns theme row which has lumiere_hero_video / hero_video_url
         // Map whichever field is set into a single hero_video_path
         const t = d?.theme || {};
-        const heroVideo =
-          t.lumiere_hero_video ||
-          t.azure_hero_video   ||
-          t.noir_hero_video    ||
-          t.hero_video_url     ||
-          null;
-        const heroImage =
-          t.lumiere_hero_image ||
-          t.azure_hero_image   ||
-          t.noir_hero_image    ||
-          null;
+        // Use the hero media of the theme that is active on the website (layout_theme),
+        // then fall back to any other theme's media. The website only plays the video when
+        // Admin → Theme → Hero type is "video", so the app does the same.
+        const lt = t.layout_theme || 'lumiere';
+        const order = [lt, 'lumiere', 'azure', 'noir'];
+        const firstOf = (kind) => {
+          for (const n of order) if (t[`${n}_hero_${kind}`]) return t[`${n}_hero_${kind}`];
+          return null;
+        };
+        const wantsVideo = !t.hero_type || t.hero_type === 'video';
+        const heroVideo = wantsVideo ? (firstOf('video') || t.hero_video_url || null) : null;
+        const heroImage = firstOf('image');
 
         if (d?.hotel) {
           setHotel({
             ...d.hotel,
             hero_video_path: heroVideo,
             hero_image_path: heroImage,
-            hero_type: t.hero_type || (heroVideo ? 'video' : heroImage ? 'image' : null),
+            hero_type: heroVideo ? 'video' : heroImage ? 'image' : null,
           });
         }
       })

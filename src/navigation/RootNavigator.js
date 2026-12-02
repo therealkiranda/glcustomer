@@ -2,7 +2,7 @@
 // Author: Kiran Khadka, Contact: +977-9869756622, Mail: therealkiranda@gmail.com
 // © 2026 Kiran Khadka. All rights reserved.
 import React from 'react';
-import { createStackNavigator } from '@react-navigation/stack';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import SplashScreen        from '../screens/splash/SplashScreen';
 import OnboardingScreen    from '../screens/onboarding/OnboardingScreen';
@@ -14,13 +14,13 @@ import BlogPostScreen      from '../screens/blog/BlogPostScreen';
 import LoginScreen         from '../screens/auth/LoginScreen';
 import RegisterScreen      from '../screens/auth/RegisterScreen';
 
-const Stack = createStackNavigator();
+const Stack = createNativeStackNavigator();
 
 // Fix: removed AuthContext.loading gate — it was blocking RootNavigator from
 // rendering SplashScreen at all. SplashScreen handles all startup sequencing.
 export default function RootNavigator() {
   return (
-    <Stack.Navigator screenOptions={{ headerShown: false, animationEnabled: false }}>
+    <Stack.Navigator screenOptions={{ headerShown: false, animation: 'none' }}>
       <Stack.Screen name="Splash"        component={SplashScreen} />
       <Stack.Screen name="Onboarding"    component={OnboardingScreen} />
       <Stack.Screen name="Main"          component={TabNavigator} />
@@ -32,7 +32,7 @@ export default function RootNavigator() {
       <Stack.Screen
         name="BookingFlow"
         component={BookingNavigator}
-        options={{ presentation: 'modal', animationEnabled: true }}
+        options={{ presentation: 'modal', animation: 'slide_from_bottom' }}
       />
     </Stack.Navigator>
   );

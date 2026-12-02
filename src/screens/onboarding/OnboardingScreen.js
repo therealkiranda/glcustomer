@@ -1,10 +1,11 @@
 // src/screens/onboarding/OnboardingScreen.js
 // Author: Kiran Khadka, Contact: +977-9869756622, Mail: therealkiranda@gmail.com
 // © 2026 Kiran Khadka. All rights reserved.
+import AppStatusBar from '../../components/ui/AppStatusBar';
 import React, { useState, useRef } from 'react';
 import {
   View, Text, StyleSheet, Dimensions, TouchableOpacity,
-  StatusBar, FlatList,
+  FlatList,
 } from 'react-native';
 import Animated, {
   useSharedValue, useAnimatedStyle, useAnimatedScrollHandler,
@@ -131,7 +132,7 @@ export default function OnboardingScreen({ navigation }) {
 
   return (
     <View style={[styles.container, { backgroundColor: currentBg }]}>
-      <StatusBar barStyle="light-content" backgroundColor={currentBg} />
+      <AppStatusBar barStyle="light-content" backgroundColor={currentBg} />
 
       <TouchableOpacity style={styles.skipBtn} onPress={finish}>
         <Text style={[styles.skipText, { color: currentAccent }]}>Skip</Text>

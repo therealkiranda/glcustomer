@@ -1,12 +1,13 @@
 // src/screens/home/HomeScreen.js
 // Author: Kiran Khadka, Contact: +977-9869756622, Mail: therealkiranda@gmail.com
 // © 2026 Kiran Khadka. All rights reserved.
+import AppStatusBar from '../../components/ui/AppStatusBar';
 import React, { useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  StatusBar, Dimensions, Image,
+  Dimensions, Image,
 } from 'react-native';
-import { Video, ResizeMode } from 'expo-av';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import Animated, {
   useSharedValue, useAnimatedStyle, withTiming, withDelay,
 } from 'react-native-reanimated';
@@ -16,16 +17,11 @@ import { useBooking, formatPrice } from '../../context/BookingContext';
 import AnimatedCard from '../../components/ui/AnimatedCard';
 import { RoomCardSkeleton } from '../../components/ui/SkeletonLoader';
 import api from '../../services/api';
+import { imgUrl } from '../../services/config';
+import { roomName, roomPrice, roomImages, roomAvailable, roomSoldOut, todayStr } from '../../utils/rooms';
 
 const { width } = Dimensions.get('window');
 const HERO_HEIGHT = 520;
-const API_BASE = 'https://hotel.primelogic.com.np';
-
-function imgUrl(path) {
-  if (!path) return null;
-  if (path.startsWith('http')) return path;
-  return `${API_BASE}/${path}`;
-}
 
 // Amenity icons mapping by name keywords
 function getAmenityIcon(name = '') {
@@ -62,6 +58,21 @@ function StarRating({ rating }) {
   );
 }
 
+// expo-av was removed in SDK 55; expo-video replaces it.
+function HeroVideo({ uri }) {
+  const player = useVideoPlayer(uri, p => { p.loop = true; p.muted = true; p.play(); });
+  return (
+    <VideoView
+      player={player}
+      style={StyleSheet.absoluteFill}
+      contentFit="cover"
+      nativeControls={false}
+      allowsFullscreen={false}
+      allowsPictureInPicture={false}
+    />
+  );
+}
+
 function SectionTitle({ title, sub, theme }) {
   return (
     <View style={styles.sectionHeader}>
@@ -73,8 +84,8 @@ function SectionTitle({ title, sub, theme }) {
 }
 
 function RoomCard({ room, onPress, theme, currency }) {
-  const price = room.base_price || room.price_per_night || 0;
-  const url   = imgUrl(room.images?.[0]?.image_path);
+  const price = roomPrice(room);
+  const url   = imgUrl(roomImages(room)[0]);
   return (
     <AnimatedCard onPress={onPress} style={styles.roomCard}>
       <View style={styles.roomImageBox}>
@@ -88,14 +99,14 @@ function RoomCard({ room, onPress, theme, currency }) {
           <Text style={[styles.roomPrice, { color: theme.primary }]}>{formatPrice(price, currency)}</Text>
           <Text style={[styles.roomPriceNight, { color: theme.textLight }]}>/night</Text>
         </View>
-        {room.status === 'available' && (
+        {room.availability && roomAvailable(room) && (
           <View style={[styles.availBadge, { backgroundColor: '#065f46' }]}>
             <Text style={styles.availText}>AVAILABLE</Text>
           </View>
         )}
       </View>
       <View style={styles.roomInfo}>
-        <Text style={[styles.roomName, { color: theme.primary }]} numberOfLines={1}>{room.name || room.category_name}</Text>
+        <Text style={[styles.roomName, { color: theme.primary }]} numberOfLines={1}>{roomName(room)}</Text>
         <View style={styles.roomMeta}>
           {room.max_adults && <Text style={[styles.roomMetaText, { color: theme.textLight }]}>👥 {room.max_adults} guests</Text>}
           {room.bed_type   && <Text style={[styles.roomMetaText, { color: theme.textLight }]}>🛏 {room.bed_type}</Text>}
@@ -119,7 +130,7 @@ function ReviewCard({ review, theme }) {
         </View>
         <View style={styles.reviewMeta}>
           <Text style={[styles.reviewName, { color: theme.primary }]}>{name}</Text>
-          <StarRating rating={review.rating} />
+          <StarRating rating={review.rating_overall ?? review.rating} />
         </View>
       </View>
       <Text style={[styles.reviewText, { color: theme.text }]} numberOfLines={3}>
@@ -149,7 +160,6 @@ export default function HomeScreen({ navigation }) {
   const [reviews, setReviews]     = useState([]);
   const [amenities, setAmenities] = useState([]);
   const [blog, setBlog]           = useState([]);
-  const [stats, setStats]         = useState(null);
   const [loadingRooms, setLoadingRooms] = useState(true);
 
   const heroOpacity    = useSharedValue(0);
@@ -171,8 +181,7 @@ export default function HomeScreen({ navigation }) {
       api.get('/public/reviews').catch(() => ({ data: [] })),
       api.get('/public/amenities').catch(() => ({ data: [] })),
       api.get('/public/blog').catch(() => ({ data: [] })),
-      api.get('/public/stats').catch(() => ({ data: null })),
-    ]).then(([r, rv, am, bl, st]) => {
+    ]).then(([r, rv, am, bl]) => {
       const roomData = Array.isArray(r.data) ? r.data : (r.data?.data || r.data?.rooms || []);
       setRooms(roomData.slice(0, 6));
 
@@ -185,60 +194,27 @@ export default function HomeScreen({ navigation }) {
       const blData = Array.isArray(bl.data) ? bl.data : (bl.data?.data || bl.data?.posts || []);
       setBlog(blData.slice(0, 3));
 
-      // FIX: real stats from API
-      if (st.data) setStats(st.data);
     }).finally(() => setLoadingRooms(false));
   }, []);
 
-  // FIX: build stats from real data — fall back to hotel fields, then rooms count
-  const buildStats = () => {
-    if (stats) {
-      return [
-        { value: stats.total_rooms      ? `${stats.total_rooms}+`      : null, label: 'Rooms' },
-        { value: stats.years_operating  ? `${stats.years_operating}+`  : null, label: 'Years' },
-        { value: stats.average_rating   ? `${Number(stats.average_rating).toFixed(1)}★` : null, label: 'Rating' },
-        { value: stats.total_guests     ? `${stats.total_guests}+`     : null, label: 'Guests' },
-      ].filter(s => s.value);
-    }
-    // Fallback: derive from what we have
-    const roomCount = rooms.length;
-    const avgRating = reviews.length
-      ? (reviews.reduce((s, r) => s + (r.rating || 0), 0) / reviews.length).toFixed(1)
-      : hotel.average_rating;
-    return [
-      roomCount  && { value: `${roomCount}+`, label: 'Rooms' },
-      hotel.years_operating && { value: `${hotel.years_operating}+`, label: 'Years' },
-      avgRating  && { value: `${avgRating}★`, label: 'Rating' },
-      hotel.total_guests && { value: `${hotel.total_guests}+`, label: 'Guests' },
-    ].filter(Boolean);
-  };
+  // Stats come from the website's Admin → Hotel settings (stat1..stat4 value/label),
+  // so the app always matches the website. (There is no /public/stats endpoint.)
+  const buildStats = () => [1, 2, 3, 4]
+    .map(n => ({ value: hotel[`stat${n}_value`], label: hotel[`stat${n}_label`] }))
+    .filter(s => s.value && s.label);
 
   const displayStats = buildStats();
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
+      <AppStatusBar barStyle="light-content" translucent backgroundColor="transparent" />
 
       <ScrollView showsVerticalScrollIndicator={false} scrollEventThrottle={16}>
         {/* HERO */}
         <View style={styles.hero}>
           <Animated.View style={[StyleSheet.absoluteFill, heroStyle]}>
             {hotel.hero_video_path
-              ? <Video
-                  source={{ uri: imgUrl(hotel.hero_video_path) }}
-                  style={StyleSheet.absoluteFill}
-                  videoStyle={StyleSheet.absoluteFill}
-                  resizeMode={ResizeMode.COVER}
-                  shouldPlay={true}
-                  isLooping={true}
-                  isMuted={true}
-                  useNativeControls={false}
-                  positionMillis={0}
-                  rate={1.0}
-                  volume={0}
-                  onReadyForDisplay={() => {}}
-                  onError={(e) => console.log('Video error:', e)}
-                />
+              ? <HeroVideo uri={imgUrl(hotel.hero_video_path)} />
               : hotel.hero_image_path
                 ? <Image
                     source={{ uri: imgUrl(hotel.hero_image_path) }}

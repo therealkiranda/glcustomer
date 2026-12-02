@@ -1,7 +1,6 @@
-module.exports = function(api) {
+module.exports = function (api) {
   api.cache(true);
-  return {
-    presets: ['babel-preset-expo'],
-    plugins: ['react-native-reanimated/plugin'],
-  };
+  // Reanimated 4 / Worklets: babel-preset-expo adds the worklets plugin automatically.
+  // Do NOT list 'react-native-reanimated/plugin' here any more.
+  return { presets: ['babel-preset-expo'] };
 };

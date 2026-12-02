@@ -1,10 +1,11 @@
 // src/screens/mybookings/MyBookingsScreen.js
 // Author: Kiran Khadka, Contact: +977-9869756622, Mail: therealkiranda@gmail.com
 // © 2026 Kiran Khadka. All rights reserved.
+import AppStatusBar from '../../components/ui/AppStatusBar';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity,
-  RefreshControl, StatusBar, ScrollView,
+  RefreshControl, ScrollView,
 } from 'react-native';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
@@ -33,7 +34,7 @@ export default function MyBookingsScreen({ navigation }) {
 
   const fetchBookings = useCallback(async () => {
     try {
-      const res = await api.get('/bookings/my');
+      const res = await api.get('/users/bookings');
       const d   = res.data;
       setBookings(Array.isArray(d) ? d : (d?.data || []));
     } catch {}
@@ -47,7 +48,7 @@ export default function MyBookingsScreen({ navigation }) {
   if (!user) {
     return (
       <View style={[styles.container, { backgroundColor: theme.background }]}>
-        <StatusBar barStyle="light-content" backgroundColor={theme.primary} />
+        <AppStatusBar barStyle="light-content" backgroundColor={theme.primary} />
         <View style={[styles.header, { backgroundColor: theme.primary }]}>
           <Text style={styles.headerTitle}>My Bookings</Text>
         </View>
@@ -83,7 +84,7 @@ export default function MyBookingsScreen({ navigation }) {
           <View style={styles.cardLeft}>
             <Text style={[styles.cardRef, { color: theme.secondary }]}>#{b.booking_reference}</Text>
             <Text style={[styles.cardRoom, { color: theme.primary }]} numberOfLines={1}>
-              {b.room_name || `Room ${b.room_number}`}
+              {b.room_name || "Room"}
             </Text>
           </View>
           <StatusBadge status={b.status} />
@@ -122,7 +123,7 @@ export default function MyBookingsScreen({ navigation }) {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <StatusBar barStyle="light-content" backgroundColor={theme.primary} />
+      <AppStatusBar barStyle="light-content" backgroundColor={theme.primary} />
 
       <View style={[styles.header, { backgroundColor: theme.primary }]}>
         <Text style={styles.headerTitle}>My Bookings</Text>

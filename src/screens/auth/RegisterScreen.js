@@ -1,10 +1,11 @@
 // src/screens/auth/RegisterScreen.js
 // Author: Kiran Khadka, Contact: +977-9869756622, Mail: therealkiranda@gmail.com
 // © 2026 Kiran Khadka. All rights reserved.
+import AppStatusBar from '../../components/ui/AppStatusBar';
 import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, TextInput, TouchableOpacity,
-  Alert, ActivityIndicator, StatusBar, KeyboardAvoidingView,
+  Alert, ActivityIndicator, KeyboardAvoidingView,
   Platform, ScrollView,
 } from 'react-native';
 import { useTheme } from '../../context/ThemeContext';
@@ -64,8 +65,8 @@ export default function RegisterScreen({ navigation }) {
       Alert.alert('Password Mismatch', 'Passwords do not match.');
       return;
     }
-    if (form.password.length < 6) {
-      Alert.alert('Weak Password', 'Password must be at least 6 characters.');
+    if (form.password.length < 8) {
+      Alert.alert('Weak Password', 'Password must be at least 8 characters.');
       return;
     }
     setLoading(true);
@@ -87,7 +88,7 @@ export default function RegisterScreen({ navigation }) {
       style={[styles.container, { backgroundColor: theme.background }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <StatusBar barStyle="light-content" backgroundColor={theme.primary} />
+      <AppStatusBar barStyle="light-content" backgroundColor={theme.primary} />
 
       <View style={[styles.top, { backgroundColor: theme.primary }]}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
@@ -110,7 +111,7 @@ export default function RegisterScreen({ navigation }) {
 
         <Field label="Email Address *" value={form.email}    onChange={v => set('email', v)}    placeholder="you@email.com" keyboard="email-address" autoCapitalize="none" theme={theme} />
         <Field label="Phone Number"    value={form.phone}    onChange={v => set('phone', v)}    placeholder="+977 98XXXXXXXX" keyboard="phone-pad" autoCapitalize="none" theme={theme} />
-        <Field label="Password *"      value={form.password} onChange={v => set('password', v)} placeholder="Min. 6 characters" secure autoCapitalize="none" theme={theme} />
+        <Field label="Password *"      value={form.password} onChange={v => set('password', v)} placeholder="Min. 8 characters" secure autoCapitalize="none" theme={theme} />
         <Field label="Confirm Password *" value={form.confirm} onChange={v => set('confirm', v)} placeholder="Repeat password" secure autoCapitalize="none" theme={theme} />
 
         <TouchableOpacity

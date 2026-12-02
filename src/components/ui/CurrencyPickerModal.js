@@ -1,11 +1,11 @@
 // src/components/ui/CurrencyPickerModal.js
 // Author: Kiran Khadka, Contact: +977-9869756622, Mail: therealkiranda@gmail.com
 // © 2026 Kiran Khadka. All rights reserved.
+import AppStatusBar from '../../components/ui/AppStatusBar';
 import React, { useEffect } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, Modal,
-  StatusBar,
-} from 'react-native';
+  } from 'react-native';
 import Animated, {
   useSharedValue, useAnimatedStyle, withSpring, withTiming,
 } from 'react-native-reanimated';
@@ -45,7 +45,7 @@ export default function CurrencyPickerModal({ visible, onDone }) {
 
   return (
     <Modal visible={visible} transparent animationType="none" statusBarTranslucent>
-      <StatusBar barStyle="light-content" />
+      <AppStatusBar barStyle="light-content" />
       <View style={styles.overlay}>
         <Animated.View style={[styles.card, { backgroundColor: theme.primary }, cardStyle]}>
 

@@ -1,10 +1,11 @@
 // src/screens/profile/ProfileScreen.js
 // Author: Kiran Khadka, Contact: +977-9869756622, Mail: therealkiranda@gmail.com
 // © 2026 Kiran Khadka. All rights reserved.
+import AppStatusBar from '../../components/ui/AppStatusBar';
 import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  TextInput, Alert, ActivityIndicator, StatusBar, Modal, FlatList,
+  TextInput, Alert, ActivityIndicator, Modal, FlatList,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../../context/ThemeContext';
@@ -148,7 +149,7 @@ export default function ProfileScreen({ navigation }) {
   const handleSave = async () => {
     setSaving(true);
     try {
-      await api.put('/auth/profile', form);
+      await api.put('/users/profile', form);
       updateUser(form);
       setEditing(false);
       Alert.alert('✅ Saved', 'Your profile has been updated.');
@@ -160,7 +161,7 @@ export default function ProfileScreen({ navigation }) {
   const handleChangePassword = async () => {
     if (!pwForm.current || !pwForm.new || !pwForm.confirm) { Alert.alert('Fill all fields'); return; }
     if (pwForm.new !== pwForm.confirm) { Alert.alert('Passwords do not match'); return; }
-    if (pwForm.new.length < 6) { Alert.alert('Password too short', 'Minimum 6 characters'); return; }
+    if (pwForm.new.length < 8) { Alert.alert('Password too short', 'Minimum 8 characters'); return; }
     setSavingPw(true);
     try {
       await api.put('/auth/password', { current_password: pwForm.current, new_password: pwForm.new });
@@ -183,7 +184,7 @@ export default function ProfileScreen({ navigation }) {
   if (!user) {
     return (
       <View style={[styles.container, { backgroundColor: theme.background }]}>
-        <StatusBar barStyle="light-content" backgroundColor={theme.primary} />
+        <AppStatusBar barStyle="light-content" backgroundColor={theme.primary} />
         <View style={[styles.header, { backgroundColor: theme.primary }]}>
           <Text style={styles.headerTitle}>Profile</Text>
         </View>
@@ -221,7 +222,7 @@ export default function ProfileScreen({ navigation }) {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <StatusBar barStyle="light-content" backgroundColor={theme.primary} />
+      <AppStatusBar barStyle="light-content" backgroundColor={theme.primary} />
 
       <ScrollView showsVerticalScrollIndicator={false}>
         {/* Header */}

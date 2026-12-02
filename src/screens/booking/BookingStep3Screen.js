@@ -1,37 +1,24 @@
 // src/screens/booking/BookingStep3Screen.js
 // Author: Kiran Khadka, Contact: +977-9869756622, Mail: therealkiranda@gmail.com
 // © 2026 Kiran Khadka. All rights reserved.
-import React, { useState, useMemo } from 'react';
+import AppStatusBar from '../../components/ui/AppStatusBar';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Image, Alert, ActivityIndicator, StatusBar,
-} from 'react-native';
+  Image, Alert, ActivityIndicator, } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useTheme } from '../../context/ThemeContext';
 import { useBooking, formatPrice } from '../../context/BookingContext';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
+import { imgUrl } from '../../services/config';
+import { roomName } from '../../utils/rooms';
 
-const API_BASE = 'https://hotel.primelogic.com.np';
-
-const PAY_METHODS = [
-  { key: 'qr_transfer',   icon: '📱', label: 'QR / Bank Transfer',   sub: 'Scan QR and upload proof' },
-  { key: 'cash',          icon: '💵', label: 'Cash on Arrival',      sub: 'Pay at the front desk' },
-  { key: 'bank_transfer', icon: '🏦', label: 'Direct Bank Transfer', sub: 'Transfer to hotel account' },
+const ALL_PAY_METHODS = [
+  { key: 'qr_transfer',   icon: '📱', label: 'QR / Bank Transfer',   sub: 'Scan QR and upload proof', setting: 'qr_payment_enabled' },
+  { key: 'cash',          icon: '💵', label: 'Cash on Arrival',      sub: 'Pay at the front desk',    setting: 'cash_payment_enabled' },
+  { key: 'bank_transfer', icon: '🏦', label: 'Direct Bank Transfer', sub: 'Transfer to hotel account', setting: 'qr_payment_enabled' },
 ];
-
-// Generate invoice number: M052601
-// = First letter of month + MM + DD + room_number
-// e.g. May 26, Room 1 → M052601
-const MONTH_LETTERS = ['J','F','M','A','M','J','J','A','S','O','N','D'];
-function generateInvoiceNumber(roomNumber) {
-  const now  = new Date();
-  const ml   = MONTH_LETTERS[now.getMonth()];              // M
-  const mm   = String(now.getMonth() + 1).padStart(2,'0'); // 05
-  const dd   = String(now.getDate()).padStart(2,'0');       // 26
-  const room = String(roomNumber || '0').padStart(2,'0');   // 01
-  return `${ml}${mm}${dd}${room}`;                          // M052601
-}
 
 function SummaryRow({ label, value, bold, accent, theme }) {
   if (value === null || value === undefined || value === '') return null;
@@ -58,20 +45,27 @@ export default function BookingStep3Screen({ navigation }) {
   const [loading, setLoading]   = useState(false);
   const [proofUri, setProofUri] = useState(null);
 
-  // Generate once per screen mount using room number
-  const invoiceNumber = useMemo(() => generateInvoiceNumber(room?.room_number), [room?.room_number]);
+  const { guestDetails, room, checkIn, checkOut } = booking;
 
-  const { guestDetails, room, checkIn, checkOut, paymentMethod = 'qr_transfer' } = booking;
+  // Offer only the payment methods the hotel has enabled on the website (Admin → Payments).
+  const payMethods = useMemo(() => {
+    const on = ALL_PAY_METHODS.filter(m => hotel?.[m.setting] === undefined || !!Number(hotel[m.setting]));
+    return on.length ? on : ALL_PAY_METHODS.filter(m => m.key === 'cash');
+  }, [hotel]);
+  const paymentMethod = payMethods.some(m => m.key === booking.paymentMethod)
+    ? booking.paymentMethod
+    : payMethods[0].key;
+  useEffect(() => {
+    if (paymentMethod !== booking.paymentMethod) updateBooking({ paymentMethod });
+  }, [paymentMethod]);
 
-  const roomLabel = room
-    ? [room.room_number ? `Room ${room.room_number}` : null, room.category_name].filter(Boolean).join(' — ')
-    : 'Not selected';
+  const roomLabel = room ? roomName(room) : 'Not selected';
 
   const pickImage = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') { Alert.alert('Permission Required', 'Please allow photo library access.'); return; }
     const r = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.85,
+      mediaTypes: ['images'], quality: 0.85,
     });
     if (!r.canceled) setProofUri(r.assets[0].uri);
   };
@@ -83,30 +77,27 @@ export default function BookingStep3Screen({ navigation }) {
     }
     setLoading(true);
     try {
-      // FIX: Compute all numeric values safely — prevent NaN reaching the server
-      const safeRoomId    = parseInt(room.id, 10);
-      const safeAdults    = parseInt(booking.adults, 10)    || 1;
-      const safeChildren  = parseInt(booking.children, 10)  || 0;
-      const safeNights    = Math.max(1, nights || 1);
-      const safeBasePrice = parseFloat(room.base_price || room.price_per_night || 0) || 0;
-      const safeSubtotal  = safeBasePrice * safeNights;
-      const safeTax       = Math.round(safeSubtotal * 0.13 * 100) / 100;
-      const safeSvc       = Math.round(safeSubtotal * 0.10 * 100) / 100;
-      const safeTotal     = Math.round((safeSubtotal + safeTax + safeSvc) * 100) / 100;
+      // The website books an individual ROOM, but the app lists room categories.
+      // Ask the server for a free room in the chosen category for these dates.
+      const adults   = parseInt(booking.adults, 10)   || 1;
+      const children = parseInt(booking.children, 10) || 0;
+      const av = await api.post('/bookings/check-availability', {
+        room_category_id: room.id, check_in_date: checkIn, check_out_date: checkOut, adults, children,
+      });
+      if (!av.data?.available || !av.data?.room_id) {
+        Alert.alert('Room Unavailable', av.data?.message || 'No rooms of this type are free for these dates. Please choose different dates or another room.');
+        setLoading(false);
+        return;
+      }
 
+      // Prices, taxes, nights and the invoice number are calculated by the server.
       const fd = new FormData();
-      fd.append('room_id',           String(safeRoomId));
-      fd.append('room_category_id',  String(parseInt(room.category_id, 10) || ''));
+      fd.append('room_id',           String(av.data.room_id));
+      fd.append('room_category_id',  String(room.id));
       fd.append('check_in_date',     checkIn  || '');
       fd.append('check_out_date',    checkOut || '');
-      fd.append('adults',            String(safeAdults));
-      fd.append('children',          String(safeChildren));
-      fd.append('nights',            String(safeNights));
-      fd.append('subtotal',          String(safeSubtotal));
-      fd.append('tax_amount',        String(safeTax));
-      fd.append('service_charge',    String(safeSvc));
-      fd.append('total_amount',      String(safeTotal));
-      fd.append('invoice_number',    invoiceNumber);
+      fd.append('adults',            String(adults));
+      fd.append('children',          String(children));
       fd.append('guest_first_name',  guestDetails?.first_name || '');
       fd.append('guest_last_name',   guestDetails?.last_name  || '');
       fd.append('guest_email',       guestDetails?.email      || '');
@@ -132,7 +123,7 @@ export default function BookingStep3Screen({ navigation }) {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <StatusBar barStyle="light-content" backgroundColor={theme.primary} />
+      <AppStatusBar barStyle="light-content" backgroundColor={theme.primary} />
 
       <View style={[styles.header, { backgroundColor: theme.primary }]}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
@@ -181,7 +172,7 @@ export default function BookingStep3Screen({ navigation }) {
         {/* Payment Method */}
         <View style={[styles.card, { backgroundColor: theme.white }]}>
           <Text style={[styles.cardTitle, { color: theme.primary }]}>💳 Payment Method</Text>
-          {PAY_METHODS.map(m => (
+          {payMethods.map(m => (
             <TouchableOpacity
               key={m.key}
               style={[
@@ -209,17 +200,12 @@ export default function BookingStep3Screen({ navigation }) {
           <View style={[styles.card, { backgroundColor: theme.white }]}>
             <Text style={[styles.cardTitle, { color: theme.primary }]}>📱 Scan & Pay</Text>
 
-            {/* FIX: Invoice number displayed prominently so user can enter it in payment */}
-            <View style={[styles.invoiceBox, { backgroundColor: theme.primary + '0D', borderColor: theme.primary + '30' }]}>
-              <Text style={[styles.invoiceLabel, { color: theme.textLight }]}>YOUR INVOICE NUMBER</Text>
-              <Text style={[styles.invoiceCode, { color: theme.primary }]}>{invoiceNumber}</Text>
-              <Text style={[styles.invoiceHint, { color: theme.textLight }]}>
-                Enter this as the payment reference / remarks when scanning the QR
-              </Text>
-            </View>
+            <Text style={[styles.invoiceHint, { color: theme.textLight, marginBottom: 14 }]}>
+              Your booking reference and invoice number are shown after you confirm — use the invoice number as the payment remark.
+            </Text>
 
             {hotel.qr_code_image_path
-              ? <Image source={{ uri: `${API_BASE}/${hotel.qr_code_image_path}` }} style={styles.qrImage} resizeMode="contain" />
+              ? <Image source={{ uri: imgUrl(hotel.qr_code_image_path) }} style={styles.qrImage} resizeMode="contain" />
               : <View style={[styles.qrPlaceholder, { backgroundColor: theme.background }]}>
                   <Text style={{ fontSize: 52 }}>📱</Text>
                   <Text style={[styles.qrPlaceholderText, { color: theme.textLight }]}>QR not configured</Text>
