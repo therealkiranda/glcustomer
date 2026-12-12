@@ -108,9 +108,8 @@ function RoomCard({ room, onPress, theme, currency }) {
       <View style={styles.roomInfo}>
         <Text style={[styles.roomName, { color: theme.primary }]} numberOfLines={1}>{roomName(room)}</Text>
         <View style={styles.roomMeta}>
-          {room.max_adults && <Text style={[styles.roomMetaText, { color: theme.textLight }]}>👥 {room.max_adults} guests</Text>}
-          {room.bed_type   && <Text style={[styles.roomMetaText, { color: theme.textLight }]}>🛏 {room.bed_type}</Text>}
-          {room.floor      && <Text style={[styles.roomMetaText, { color: theme.textLight }]}>🏢 Floor {room.floor}</Text>}
+          {(room.max_occupancy || room.max_adults) ? <Text style={[styles.roomMetaText, { color: theme.textLight }]}>👥 Sleeps {room.max_occupancy || room.max_adults}</Text> : null}
+          {room.bed_type ? <Text style={[styles.roomMetaText, { color: theme.textLight }]}>🛏 {room.bed_type}</Text> : null}
         </View>
         <TouchableOpacity style={[styles.bookBtn, { backgroundColor: theme.primary }]} onPress={onPress}>
           <Text style={[styles.bookBtnText, { color: theme.secondary }]}>Book Now</Text>
@@ -142,7 +141,8 @@ function ReviewCard({ review, theme }) {
 
 // FIX: Redesigned amenity — horizontal pill style, icon from name keyword
 function AmenityItem({ amenity, theme }) {
-  const icon = amenity.icon || getAmenityIcon(amenity.name);
+  // The website stores a icon *name* (e.g. "UtensilsCrossed"), not an emoji — only use it when it really is an emoji.
+  const icon = (amenity.icon && !/^[A-Za-z0-9_-]+$/.test(amenity.icon)) ? amenity.icon : getAmenityIcon(`${amenity.name} ${amenity.category || ''}`);
   return (
     <View style={[styles.amenityPill, { backgroundColor: theme.white, borderColor: theme.border }]}>
       <Text style={styles.amenityPillIcon}>{icon}</Text>

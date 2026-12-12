@@ -2,7 +2,7 @@
 // Author: Kiran Khadka, Contact: +977-9869756622, Mail: therealkiranda@gmail.com
 // © 2026 Kiran Khadka. All rights reserved.
 import AppStatusBar from '../../components/ui/AppStatusBar';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Alert } from 'react-native';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
@@ -13,6 +13,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useTheme } from '../../context/ThemeContext';
 import { useBooking, formatPrice } from '../../context/BookingContext';
+import api from '../../services/api';
 import { imgUrl } from '../../services/config';
 import { roomName, roomPrice, roomImages, roomAvailable } from '../../utils/rooms';
 
@@ -29,9 +30,18 @@ function PriceRow({ label, value, last, theme }) {
 }
 
 export default function RoomDetailScreen({ route, navigation }) {
-  const { room }     = route.params;
+  const { room: roomParam } = route.params;
+  const [room, setRoom] = useState(roomParam);
   const { theme, hotel } = useTheme();
   const { currency } = useBooking();
+
+  // Refresh the full category (gallery, amenities, capacity) from the website API
+  useEffect(() => {
+    if (!roomParam?.slug) return;
+    let alive = true;
+    api.get(`/rooms/${roomParam.slug}`).then(r => { if (alive && r.data?.id) setRoom(prev => ({ ...prev, ...r.data, availability: prev.availability })); }).catch(() => {});
+    return () => { alive = false; };
+  }, [roomParam?.slug]);
   const [imgIdx, setImgIdx] = useState(0);
   const scrollY = useSharedValue(0);
 
@@ -49,7 +59,6 @@ export default function RoomDetailScreen({ route, navigation }) {
   const price     = roomPrice(room);
   const images    = roomImages(room);
   const amenities = room.amenities || room.facilities || [];
-  const total     = price * 1.23;
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
@@ -116,8 +125,8 @@ export default function RoomDetailScreen({ route, navigation }) {
               <Text style={[styles.roomName, { color: theme.primary }]}>
                 {roomName(room)}
               </Text>
-              {room.room_number && (
-                <Text style={[styles.roomNum, { color: theme.textLight }]}>Room #{room.room_number}</Text>
+              {!!room.short_description && (
+                <Text style={[styles.roomNum, { color: theme.textLight }]}>{room.short_description}</Text>
               )}
             </View>
             {room.availability && roomAvailable(room) && (
@@ -131,10 +140,10 @@ export default function RoomDetailScreen({ route, navigation }) {
           {/* Meta pills */}
           <View style={styles.metaRow}>
             {[
-              room.max_adults   && `👥 ${room.max_adults} guests`,
-              room.bed_type     && `🛏 ${room.bed_type}`,
-              room.floor        && `🏢 Floor ${room.floor}`,
-              room.area_sqft    && `📐 ${room.area_sqft} sqft`,
+              (room.max_occupancy || room.max_adults) && `👥 Sleeps ${room.max_occupancy || room.max_adults}`,
+              room.bed_type     && `🛏 ${room.bed_count > 1 ? room.bed_count + ' × ' : ''}${room.bed_type}`,
+              room.floor_range  && `🏢 Floor ${room.floor_range}`,
+              Number(room.size_sqm) > 0 && `📐 ${Number(room.size_sqm)} m²`,
               room.view_type    && `🪟 ${room.view_type}`,
             ].filter(Boolean).map((t, i) => (
               <View key={i} style={[styles.metaPill, { backgroundColor: theme.primary + '12' }]}>
@@ -158,21 +167,20 @@ export default function RoomDetailScreen({ route, navigation }) {
               <View style={styles.amenitiesGrid}>
                 {amenities.map((a, i) => (
                   <View key={i} style={[styles.amenityChip, { backgroundColor: theme.background, borderColor: theme.border }]}>
-                    <Text style={styles.amenityIcon}>{a.icon || '✓'}</Text>
-                    <Text style={[styles.amenityName, { color: theme.text }]}>{a.name || a}</Text>
+                    <Text style={styles.amenityIcon}>✓</Text>
+                    <Text style={[styles.amenityName, { color: theme.text }]}>{typeof a === 'string' ? a : (a.name || a.label)}</Text>
                   </View>
                 ))}
               </View>
             </View>
           )}
 
-          {/* Price Breakdown */}
+          {/* Pricing */}
           <View style={[styles.section, { backgroundColor: theme.white }]}>
-            <Text style={[styles.sectionTitle, { color: theme.primary }]}>Price Breakdown</Text>
-            <PriceRow label="Base rate"          value={`${formatPrice(price, currency)}/night`}          theme={theme} />
-            <PriceRow label="VAT (13%)"          value={`${formatPrice(price * 0.13, currency)}/night`}  theme={theme} />
-            <PriceRow label="Service (10%)"      value={`${formatPrice(price * 0.10, currency)}/night`}  theme={theme} />
-            <PriceRow label="Total per night"    value={formatPrice(total, currency)}                     theme={theme} last />
+            <Text style={[styles.sectionTitle, { color: theme.primary }]}>Pricing</Text>
+            <PriceRow label="Rate from" value={`${formatPrice(price, currency)}/night`} theme={theme} />
+            {Number(room.weekend_price) > 0 && <PriceRow label="Weekend rate" value={`${formatPrice(Number(room.weekend_price), currency)}/night`} theme={theme} />}
+            <PriceRow label="Taxes & service charge" value="Added at checkout" theme={theme} last />
           </View>
 
           {/* Policies */}
@@ -201,17 +209,17 @@ export default function RoomDetailScreen({ route, navigation }) {
       {/* Sticky Footer */}
       <View style={[styles.footer, { backgroundColor: theme.white, borderTopColor: theme.border }]}>
         <View>
-          <Text style={[styles.footerPrice, { color: theme.primary }]}>{formatPrice(total, currency)}</Text>
-          <Text style={[styles.footerSub, { color: theme.textLight }]}>per night · incl. all taxes</Text>
+          <Text style={[styles.footerPrice, { color: theme.primary }]}>{formatPrice(price, currency)}</Text>
+          <Text style={[styles.footerSub, { color: theme.textLight }]}>per night · taxes added at checkout</Text>
         </View>
         <TouchableOpacity
           style={[styles.bookBtn, { backgroundColor: theme.primary }]}
           onPress={() => {
-            if (hotel?.booking_system_enabled === 0 || hotel?.booking_system_enabled === false) {
+            if (Number(hotel?.booking_system_enabled ?? 1) === 0) {
               Alert.alert('Online booking unavailable', hotel.maintenance_message || 'Online booking is temporarily unavailable. Please contact the hotel.');
               return;
             }
-            navigation.navigate('BookingFlow', { screen: 'Step1', params: { room } });
+            navigation.navigate('BookingFlow', { screen: 'Step1', params: { room, categoryName: roomName(room) } });
           }}
           activeOpacity={0.85}
         >

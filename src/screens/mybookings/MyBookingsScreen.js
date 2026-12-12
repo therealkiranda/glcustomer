@@ -41,7 +41,13 @@ export default function MyBookingsScreen({ navigation }) {
     finally { setLoading(false); setRefreshing(false); }
   }, []);
 
-  useEffect(() => { if (user) fetchBookings(); else setLoading(false); }, [user]);
+  useEffect(() => { if (user) fetchBookings(); else { setBookings([]); setLoading(false); } }, [user]);
+
+  // Reload every time the tab is opened (a booking made a moment ago must show up straight away)
+  useEffect(() => {
+    const unsub = navigation.addListener('focus', () => { if (user) fetchBookings(); });
+    return unsub;
+  }, [navigation, user, fetchBookings]);
 
   const filtered = filter === 'all' ? bookings : bookings.filter(b => b.status === filter);
 
@@ -84,7 +90,7 @@ export default function MyBookingsScreen({ navigation }) {
           <View style={styles.cardLeft}>
             <Text style={[styles.cardRef, { color: theme.secondary }]}>#{b.booking_reference}</Text>
             <Text style={[styles.cardRoom, { color: theme.primary }]} numberOfLines={1}>
-              {b.room_name || "Room"}
+              {(b.rooms || []).length > 1 ? `${b.rooms.length} rooms · ${[...new Set(b.rooms.map(r => r.category_name))].join(' + ')}` : (b.rooms?.[0] ? `Room ${b.rooms[0].room_number} · ${b.rooms[0].category_name}` : (b.room_name || 'Room'))}
             </Text>
           </View>
           <StatusBadge status={b.status} />
@@ -104,11 +110,11 @@ export default function MyBookingsScreen({ navigation }) {
           </View>
           <View style={styles.metaBottom}>
             <Text style={[styles.cardMetaText, { color: theme.textLight }]}>
-              🌙 {b.nights || '—'} night{b.nights !== 1 ? 's' : ''}
-              {'  '}👥 {b.adults} adult{b.adults !== 1 ? 's' : ''}
+              🌙 {b.nights || '—'} night{Number(b.nights) !== 1 ? 's' : ''}
+              {'  '}👥 {b.adults} adult{Number(b.adults) !== 1 ? 's' : ''}
               {b.children > 0 ? `, ${b.children} child${b.children !== 1 ? 'ren' : ''}` : ''}
             </Text>
-            {amount && (
+            {amount != null && (
               <Text style={[styles.cardPrice, { color: theme.primary }]}>
                 {formatPrice(amount, currency)}
               </Text>
@@ -167,7 +173,7 @@ export default function MyBookingsScreen({ navigation }) {
 
       <FlatList
         data={filtered}
-        keyExtractor={(_, i) => i.toString()}
+        keyExtractor={(b, i) => String(b.id ?? b.booking_reference ?? i)}
         renderItem={renderBooking}
         contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}

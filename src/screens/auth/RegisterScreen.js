@@ -9,6 +9,8 @@ import {
   Platform, ScrollView,
 } from 'react-native';
 import { useTheme } from '../../context/ThemeContext';
+import { leaveAuth } from '../../utils/nav';
+import { errMsg } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 
 function Field({ label, value, onChange, placeholder, keyboard, secure, autoCapitalize, theme }) {
@@ -65,6 +67,10 @@ export default function RegisterScreen({ navigation }) {
       Alert.alert('Password Mismatch', 'Passwords do not match.');
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email.trim())) {
+      Alert.alert('Invalid Email', 'Please enter a valid email address.');
+      return;
+    }
     if (form.password.length < 8) {
       Alert.alert('Weak Password', 'Password must be at least 8 characters.');
       return;
@@ -78,8 +84,9 @@ export default function RegisterScreen({ navigation }) {
         phone:      form.phone,
         password:   form.password,
       });
+      leaveAuth(navigation);
     } catch (e) {
-      Alert.alert('Registration Failed', e.response?.data?.error || e.response?.data?.message || 'Please try again.');
+      Alert.alert('Registration Failed', errMsg(e, 'Please try again.'));
     } finally { setLoading(false); }
   };
 

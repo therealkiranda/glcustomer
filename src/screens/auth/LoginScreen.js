@@ -9,6 +9,8 @@ import {
   Platform, ScrollView,
 } from 'react-native';
 import { useTheme } from '../../context/ThemeContext';
+import { leaveAuth } from '../../utils/nav';
+import { errMsg } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 
 export default function LoginScreen({ navigation }) {
@@ -27,8 +29,9 @@ export default function LoginScreen({ navigation }) {
     setLoading(true);
     try {
       await login(email.trim().toLowerCase(), password);
+      leaveAuth(navigation);
     } catch (e) {
-      Alert.alert('Sign In Failed', e.response?.data?.error || e.response?.data?.message || 'Invalid credentials.');
+      Alert.alert('Sign In Failed', errMsg(e, 'Invalid credentials.'));
     } finally { setLoading(false); }
   };
 

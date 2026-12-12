@@ -9,8 +9,6 @@ import Animated, {
 } from 'react-native-reanimated';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../../context/ThemeContext';
-import { useBooking } from '../../context/BookingContext';
-import CurrencyPickerModal, { CURRENCY_CHOSEN_KEY } from '../../components/ui/CurrencyPickerModal';
 
 // Minimum splash display time so it doesn't flash
 const MIN_SPLASH_MS = 2000;
@@ -21,9 +19,7 @@ const ONBOARDING_VERSION = 'v2';
 
 export default function SplashScreen({ navigation }) {
   const { theme, hotel, ready } = useTheme();
-  const { setCurrency }         = useBooking();
 
-  const [showCurrency, setShowCurrency] = useState(false);
   const destinationRef = useRef('Main');
   const startTime      = useRef(Date.now());
   const navigated      = useRef(false);
@@ -57,44 +53,27 @@ export default function SplashScreen({ navigation }) {
     tagOpacity.value  = withDelay(900, withTiming(1, { duration: 400 }));
   }, []);
 
+  const proceeding = useRef(false);
   const proceed = async () => {
-    if (navigated.current) return;
+    if (navigated.current || proceeding.current) return;
+    proceeding.current = true;
 
-    // Restore saved currency
+    let dest = 'Onboarding';
     try {
-      const [onboardedVersion, savedCurrency, currencyChosen] = await Promise.all([
-        AsyncStorage.getItem('gl_onboarded'),
-        AsyncStorage.getItem(CURRENCY_CHOSEN_KEY),
-        AsyncStorage.getItem(CURRENCY_CHOSEN_KEY),
-      ]);
-
-      if (savedCurrency) setCurrency(savedCurrency);
-      // Show onboarding if never seen OR if app version changed
-      const hasOnboarded = onboardedVersion === ONBOARDING_VERSION;
-      destinationRef.current = hasOnboarded ? 'Main' : 'Onboarding';
-
-      // Ensure minimum display time
-      const elapsed   = Date.now() - startTime.current;
-      const remaining = Math.max(0, MIN_SPLASH_MS - elapsed);
-
-      setTimeout(() => {
-        if (navigated.current) return;
-        if (!currencyChosen) {
-          // First time — show currency picker
-          setShowCurrency(true);
-        } else {
-          navigated.current = true;
-          navigation.replace(destinationRef.current);
-        }
-      }, remaining);
+      // Show onboarding if never seen OR if the onboarding version changed
+      const onboardedVersion = await AsyncStorage.getItem('gl_onboarded');
+      dest = onboardedVersion === ONBOARDING_VERSION ? 'Main' : 'Onboarding';
     } catch {
-      // AsyncStorage failed — just navigate
-      setTimeout(() => {
-        if (navigated.current) return;
-        navigated.current = true;
-        navigation.replace('Main');
-      }, MIN_SPLASH_MS);
+      dest = 'Main'; // AsyncStorage failed — never block the guest on the splash
     }
+
+    // Ensure minimum display time
+    const remaining = Math.max(0, MIN_SPLASH_MS - (Date.now() - startTime.current));
+    setTimeout(() => {
+      if (navigated.current) return;
+      navigated.current = true;
+      navigation.replace(dest);
+    }, remaining);
   };
 
   // Trigger proceed when ThemeContext is ready OR after API_TIMEOUT_MS max wait
@@ -110,13 +89,6 @@ export default function SplashScreen({ navigation }) {
   useEffect(() => {
     if (ready) proceed();
   }, [ready]);
-
-  const handleCurrencyDone = () => {
-    if (navigated.current) return;
-    navigated.current = true;
-    setShowCurrency(false);
-    navigation.replace(destinationRef.current);
-  };
 
   return (
     <View style={[styles.container, { backgroundColor: theme.primary }]}>
@@ -142,7 +114,6 @@ export default function SplashScreen({ navigation }) {
         {hotel.tagline || 'Where Luxury Meets Serenity'}
       </Animated.Text>
 
-      <CurrencyPickerModal visible={showCurrency} onDone={handleCurrencyDone} />
     </View>
   );
 }

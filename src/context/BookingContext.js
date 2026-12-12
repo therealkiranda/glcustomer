@@ -1,118 +1,58 @@
 // src/context/BookingContext.js
 // Author: Kiran Khadka, Contact: +977-9869756622, Mail: therealkiranda@gmail.com
 // © 2026 Kiran Khadka. All rights reserved.
-import React, { createContext, useState, useContext, useEffect, useRef, useCallback } from 'react';
-import api from '../services/api';
-import { useTheme } from './ThemeContext';
-import { roomPrice } from '../utils/rooms';
+//
+// Website v1.0.2.x is NPR-only (no currency switcher, no exchange-rate endpoint).
+// All amounts coming from the API are Nepalese Rupees. Totals, taxes and service charge
+// are calculated by the SERVER (POST /bookings/quote) — the app never computes them itself.
+import React, { createContext, useState, useContext, useCallback, useMemo } from 'react';
 
 export const BookingContext = createContext();
 
-const CURRENCIES = [
-  { code: 'NPR', flag: '🇳🇵', symbol: 'Rs' },
-  { code: 'USD', flag: '🇺🇸', symbol: '$' },
-  { code: 'INR', flag: '🇮🇳', symbol: '₹' },
-  { code: 'EUR', flag: '🇪🇺', symbol: '€' },
-  { code: 'JPY', flag: '🇯🇵', symbol: '¥' },
-];
+export const CURRENCY_CODE   = 'NPR';
+export const CURRENCY_SYMBOL = '₨';
 
-// Live exchange rates come from the website (/api/public/exchange-rates, USD base).
-// Prices in the database are stored in the hotel's default currency (hotel.default_currency).
-// These module-level values are updated by BookingProvider; formatPrice() reads them.
-const FALLBACK_USD_RATES = { USD: 1, NPR: 133.5, INR: 83.5, JPY: 154.0 };
-let LIVE = { priceCurrency: 'NPR', rates: FALLBACK_USD_RATES };
-
-export function getCurrencyMeta(code) {
-  return CURRENCIES.find(c => c.code === code) || { code, flag: '', symbol: code };
-}
-
-// The currency we can really show: the requested one if we have a rate for it and for the
-// price currency, otherwise the price currency itself (never show a wrong symbol).
-function effectiveCurrency(currency) {
-  const { priceCurrency, rates } = LIVE;
-  if (!currency || currency === priceCurrency) return priceCurrency;
-  return rates[currency] && rates[priceCurrency] ? currency : priceCurrency;
-}
-
-export function convertPrice(amount, currency) {
-  const { priceCurrency, rates } = LIVE;
-  const cur = effectiveCurrency(currency);
+// Same format as the website (utils/currency.js → fmtNPR): "₨ 12,500"
+export function fmtNPR(amount, decimals = 0) {
   const n = Number(amount) || 0;
-  const converted = cur === priceCurrency ? n : (n / rates[priceCurrency]) * rates[cur];
-  return Math.round(converted * 100) / 100;
+  const [int, frac] = n.toFixed(decimals).split('.');
+  // Indian digit grouping (12,34,567) — same as the website's en-IN locale, without relying on Intl in Hermes.
+  const last3 = int.slice(-3);
+  const rest  = int.slice(0, -3);
+  const grouped = rest ? rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' + last3 : last3;
+  return `${CURRENCY_SYMBOL} ${grouped}${frac ? '.' + frac : ''}`;
 }
 
-export function formatPrice(amount, currency) {
-  const cur  = effectiveCurrency(currency || LIVE.priceCurrency);
-  const meta = getCurrencyMeta(cur);
-  const val  = convertPrice(amount, cur);
-  if (cur === 'JPY') return `${meta.symbol}${Math.round(val).toLocaleString()}`;
-  return `${meta.symbol}${val.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
-}
-
-export { CURRENCIES };
+// Kept with the old signature so every screen keeps working; the 2nd argument is ignored (NPR only).
+export function formatPrice(amount /*, currency */) { return fmtNPR(amount); }
+export const convertPrice = amount => Number(amount) || 0;
 
 const EMPTY = {
   checkIn: null, checkOut: null, adults: 1, children: 0,
-  room: null, guestDetails: {}, paymentMethod: 'qr_transfer',
-  proofUri: null, specialRequests: '',
+  selectedRooms: [],          // [{ room_id, room_number, category_name, price..., adults, children, max_adults, max_children, max_occupancy, room }]
+  quote: null,                // last /bookings/quote response
+  promoCode: '',
+  guestDetails: {}, guestPassword: '',
+  paymentMethod: null, specialRequests: '',
 };
 
 export const BookingProvider = ({ children }) => {
   const [booking, setBooking] = useState(EMPTY);
-  const { hotel } = useTheme();
-  const [currency, setCurrencyState] = useState('NPR');
-  const [ratesVersion, setRatesVersion] = useState(0);
-  const userPicked = useRef(false);
 
-  // Remember that the visitor picked a currency, so the hotel default never overrides it.
-  const setCurrency = useCallback((code) => { userPicked.current = true; setCurrencyState(code); }, []);
-
-  // Prices are stored in the hotel's default currency.
-  useEffect(() => {
-    const base = hotel?.default_currency || 'NPR';
-    LIVE = { ...LIVE, priceCurrency: base };
-    if (!userPicked.current) setCurrencyState(base);
-    setRatesVersion(v => v + 1);
-  }, [hotel?.default_currency]);
-
-  useEffect(() => {
-    let alive = true;
-    api.get('/public/exchange-rates')
-      .then(r => {
-        const rates = r.data?.rates;
-        if (alive && rates && Object.keys(rates).length) {
-          LIVE = { ...LIVE, rates: { ...FALLBACK_USD_RATES, ...rates } };
-          setRatesVersion(v => v + 1);
-        }
-      })
-      .catch(() => {});
-    return () => { alive = false; };
-  }, []);
-
-  const updateBooking = (patch) => setBooking(prev => ({ ...prev, ...patch }));
-  const resetBooking  = () => setBooking(EMPTY);
+  const updateBooking = useCallback(patch => setBooking(prev => ({ ...prev, ...(typeof patch === 'function' ? patch(prev) : patch) })), []);
+  const resetBooking  = useCallback(() => setBooking(EMPTY), []);
 
   const nights = booking.checkIn && booking.checkOut
-    ? Math.max(0, Math.ceil((new Date(booking.checkOut) - new Date(booking.checkIn)) / 86400000))
+    ? Math.max(0, Math.round((new Date(booking.checkOut + 'T00:00:00') - new Date(booking.checkIn + 'T00:00:00')) / 86400000))
     : 0;
 
-  const price         = roomPrice(booking.room);
-  const subtotal      = price * nights;
-  const taxes         = subtotal * 0.13;
-  const serviceCharge = subtotal * 0.10;
-  const total         = subtotal + taxes + serviceCharge;
+  const value = useMemo(() => ({
+    booking, updateBooking, resetBooking,
+    currency: CURRENCY_CODE, nights,
+    formatPrice: amt => fmtNPR(amt),
+  }), [booking, updateBooking, resetBooking, nights]);
 
-  return (
-    <BookingContext.Provider value={{
-      booking, updateBooking, resetBooking,
-      currency, setCurrency, nights, ratesVersion,
-      subtotal, taxes, serviceCharge, total,
-      formatPrice: (amt) => formatPrice(amt, currency),
-    }}>
-      {children}
-    </BookingContext.Provider>
-  );
+  return <BookingContext.Provider value={value}>{children}</BookingContext.Provider>;
 };
 
 export const useBooking = () => useContext(BookingContext);

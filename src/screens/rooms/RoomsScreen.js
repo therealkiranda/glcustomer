@@ -79,9 +79,9 @@ export default function RoomsScreen({ navigation }) {
               <Text style={styles.availText}>AVAILABLE</Text>
             </View>
           )}
-          {room.floor && (
+          {room.availability && roomAvailable(room) && Number(room.availability.available_rooms) <= 3 && (
             <View style={[styles.floorBadge, { backgroundColor: 'rgba(0,0,0,0.55)' }]}>
-              <Text style={styles.floorText}>Floor {room.floor}</Text>
+              <Text style={styles.floorText}>{room.availability.available_rooms} left</Text>
             </View>
           )}
         </View>
@@ -91,34 +91,30 @@ export default function RoomsScreen({ navigation }) {
             <Text style={[styles.name, { color: theme.primary }]} numberOfLines={1}>
               {roomName(room)}
             </Text>
-            {room.room_number && (
-              <View style={[styles.roomNumBadge, { backgroundColor: theme.primary + '12' }]}>
-                <Text style={[styles.roomNum, { color: theme.primary }]}>#{room.room_number}</Text>
-              </View>
-            )}
+
           </View>
 
           <View style={styles.metaRow}>
-            {room.max_adults && (
+            {(room.max_occupancy || room.max_adults) ? (
               <View style={[styles.metaChip, { backgroundColor: theme.background }]}>
-                <Text style={[styles.meta, { color: theme.textLight }]}>👥 {room.max_adults} guests</Text>
+                <Text style={[styles.meta, { color: theme.textLight }]}>👥 Sleeps {room.max_occupancy || room.max_adults}</Text>
               </View>
-            )}
+            ) : null}
             {room.bed_type && (
               <View style={[styles.metaChip, { backgroundColor: theme.background }]}>
                 <Text style={[styles.meta, { color: theme.textLight }]}>🛏 {room.bed_type}</Text>
               </View>
             )}
-            {room.area_sqft && (
+            {Number(room.size_sqm) > 0 && (
               <View style={[styles.metaChip, { backgroundColor: theme.background }]}>
-                <Text style={[styles.meta, { color: theme.textLight }]}>📐 {room.area_sqft} sqft</Text>
+                <Text style={[styles.meta, { color: theme.textLight }]}>📐 {Number(room.size_sqm)} m²</Text>
               </View>
             )}
           </View>
 
-          {room.description && (
+          {(room.short_description || room.description) && (
             <Text style={[styles.desc, { color: theme.textLight }]} numberOfLines={2}>
-              {room.description}
+              {room.short_description || room.description}
             </Text>
           )}
 
@@ -131,7 +127,7 @@ export default function RoomsScreen({ navigation }) {
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.bookBtn, { backgroundColor: theme.primary }]}
-              onPress={() => navigation.navigate('BookingFlow', { screen: 'Step1', params: { room } })}
+              onPress={() => navigation.navigate('BookingFlow', { screen: 'Step1', params: { room, categoryName: roomName(room) } })}
             >
               <Text style={[styles.bookBtnText, { color: theme.secondary }]}>Book Now →</Text>
             </TouchableOpacity>
