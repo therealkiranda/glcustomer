@@ -2,10 +2,11 @@
 // Author: Kiran Khadka, Contact: +977-9869756622, Mail: therealkiranda@gmail.com
 // © 2026 Kiran Khadka. All rights reserved.
 import AppStatusBar from '../../components/ui/AppStatusBar';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TextInput,
-  TouchableOpacity, Modal, FlatList, } from 'react-native';
+  View, Text, StyleSheet, ScrollView, TextInput, Alert,
+  TouchableOpacity, Modal, FlatList, KeyboardAvoidingView, Platform,
+} from 'react-native';
 import { useTheme } from '../../context/ThemeContext';
 import { useBooking } from '../../context/BookingContext';
 import { useAuth } from '../../context/AuthContext';
@@ -14,11 +15,12 @@ const ID_TYPES = ['Passport','Citizenship','Driving Licence','Voter ID','Other']
 
 // Nationality → dial code map
 const NATIONALITY_DIAL = {
-  'Nepali': '+977', 'Indian': '+91', 'Chinese': '+86',
-  'American': '+1', 'British': '+44', 'Australian': '+61',
-  'German': '+49', 'French': '+33', 'Japanese': '+81',
-  'Korean': '+82', 'Canadian': '+1', 'Singaporean': '+65',
-  'Other': '+',
+  'Nepali': '+977', 'Indian': '+91', 'Chinese': '+86', 'American': '+1', 'British': '+44',
+  'Australian': '+61', 'German': '+49', 'French': '+33', 'Japanese': '+81', 'Korean': '+82',
+  'Canadian': '+1', 'Singaporean': '+65', 'Bangladeshi': '+880', 'Pakistani': '+92', 'Sri Lankan': '+94',
+  'Bhutanese': '+975', 'Thai': '+66', 'Malaysian': '+60', 'Emirati': '+971', 'Qatari': '+974',
+  'Italian': '+39', 'Spanish': '+34', 'Dutch': '+31', 'Swiss': '+41', 'Russian': '+7',
+  'Israeli': '+972', 'Brazilian': '+55', 'New Zealander': '+64', 'Other': '+',
 };
 
 const NATIONALITIES = Object.keys(NATIONALITY_DIAL);
@@ -98,37 +100,78 @@ function DropdownField({ label, value, options, onChange, theme }) {
   );
 }
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const PHONE_RE = /^[+()\d\s-]{7,20}$/;
+
+function validateGuest(g, user, pw, pw2) {
+  const e = {};
+  if (!g.first_name?.trim()) e.first_name = 'Please enter your first name';
+  if (!g.last_name?.trim()) e.last_name = 'Please enter your last name';
+  if (!g.email?.trim()) e.email = 'Please enter your email address';
+  else if (!EMAIL_RE.test(g.email.trim())) e.email = 'This email address does not look right';
+  const phoneDigits = (g.phone || '').replace(/[^\d]/g, '');
+  if (!phoneDigits || (g.phone || '').trim().replace(/[+\s]/g, '').length < 7 || !PHONE_RE.test(g.phone.trim())) e.phone = 'Enter a phone number (7–20 digits)';
+  if (!user) {
+    if (pw.length < 8) e.password = 'Choose a password of at least 8 characters';
+    if (pw2 !== pw) e.password2 = 'Passwords do not match';
+  }
+  return e;
+}
+
+function ErrText({ msg }) { return msg ? <Text style={{ color: '#dc2626', fontSize: 12, marginTop: -8, marginBottom: 10 }}>{msg}</Text> : null; }
+
 export default function BookingStep2Screen({ navigation }) {
   const { theme }  = useTheme();
   const { booking, updateBooking } = useBooking();
   const { user }   = useAuth();
 
+  const saved = booking.guestDetails || {};
   const [form, setForm] = useState({
-    first_name:       user?.first_name  || '',
-    last_name:        user?.last_name   || '',
-    email:            user?.email       || '',
-    phone:            user?.phone       || '',
-    nationality:      user?.nationality || 'Nepali',
-    id_type:          'Citizenship',
-    id_number:        '',
-    special_requests: '',
+    first_name:       saved.first_name  ?? user?.first_name  ?? '',
+    last_name:        saved.last_name   ?? user?.last_name   ?? '',
+    email:            saved.email       ?? user?.email       ?? '',
+    phone:            saved.phone       ?? user?.phone       ?? '',
+    nationality:      saved.nationality ?? user?.nationality ?? 'Nepali',
+    id_type:          saved.id_type     ?? 'Citizenship',
+    id_number:        saved.id_number   ?? '',
+    special_requests: saved.special_requests ?? booking.specialRequests ?? '',
   });
+  const [pw, setPw]   = useState(booking.guestPassword || '');
+  const [pw2, setPw2] = useState(booking.guestPassword || '');
+  const [errors, setErrors] = useState({});
 
-  // FIX: auto-set dial code when nationality changes
+  // The profile may finish loading after this screen opened — fill blanks, never overwrite what the guest typed.
   useEffect(() => {
+    if (!user) return;
+    setForm(p => ({
+      ...p,
+      first_name: p.first_name || user.first_name || '',
+      last_name:  p.last_name  || user.last_name  || '',
+      email:      p.email      || user.email      || '',
+      phone:      p.phone      || user.phone      || '',
+    }));
+  }, [user?.id, user?.phone]);
+
+  // Pre-fill the dial code when the nationality changes and the phone is still empty / just a dial code.
+  const firstRun = useRef(true);
+  useEffect(() => {
+    if (firstRun.current) { firstRun.current = false; if (form.phone) return; }
     const dial = NATIONALITY_DIAL[form.nationality] || '+';
-    // Only update if phone is empty or currently just a dial code
-    if (!form.phone || NATIONALITY_DIAL[Object.keys(NATIONALITY_DIAL).find(k => form.phone === NATIONALITY_DIAL[k]) || '']) {
-      setForm(p => ({ ...p, phone: dial + ' ' }));
-    }
+    const isJustDial = Object.values(NATIONALITY_DIAL).some(d => form.phone.trim() === d);
+    if (!form.phone.trim() || isJustDial) setForm(p => ({ ...p, phone: dial + ' ' }));
   }, [form.nationality]);
 
-  const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
-
-  const canProceed = form.first_name && form.last_name && form.email && form.phone.length > 5;
+  const set = (k, v) => { setForm(p => ({ ...p, [k]: v })); if (errors[k]) setErrors(e => ({ ...e, [k]: undefined })); };
 
   const handleNext = () => {
-    updateBooking({ guestDetails: form, specialRequests: form.special_requests });
+    const errs = validateGuest(form, user, pw, pw2);
+    setErrors(errs);
+    if (Object.keys(errs).length) { Alert.alert('Please check your details', Object.values(errs)[0]); return; }
+    updateBooking({
+      guestDetails: { ...form, first_name: form.first_name.trim(), last_name: form.last_name.trim(), email: form.email.trim().toLowerCase(), phone: form.phone.trim() },
+      specialRequests: form.special_requests,
+      guestPassword: user ? '' : pw,
+    });
     navigation.navigate('Step3');
   };
 
@@ -141,42 +184,58 @@ export default function BookingStep2Screen({ navigation }) {
           <Text style={styles.backText}>←</Text>
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.headerStep}>STEP 2 OF 3</Text>
+          <Text style={styles.headerStep}>STEP 2 OF 4</Text>
           <Text style={styles.headerTitle}>Guest Details</Text>
         </View>
         <View style={styles.stepDots}>
-          {[1,2,3].map(i => (
-            <View key={i} style={[
-              styles.stepDot,
-              { backgroundColor: i <= 2 ? theme.secondary : 'rgba(255,255,255,0.3)' },
-              i === 2 && { width: 20 },
-            ]} />
+          {[1,2,3,4].map(i => (
+            <View key={i} style={[styles.stepDot, { backgroundColor: i <= 2 ? theme.secondary : 'rgba(255,255,255,0.3)' }, i === 2 && { width: 20 }]} />
           ))}
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 140 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        {!user && (
+          <TouchableOpacity onPress={() => navigation.getParent()?.navigate('Login')} style={[styles.card, { backgroundColor: theme.primary + '10' }]}>
+            <Text style={{ color: theme.primary, fontWeight: '700', fontSize: 13 }}>Already have an account? <Text style={{ textDecorationLine: 'underline' }}>Sign in</Text> to fill this in for you.</Text>
+          </TouchableOpacity>
+        )}
+
         <View style={[styles.card, { backgroundColor: theme.white }]}>
-          <Text style={[styles.cardTitle, { color: theme.primary }]}>👤 Personal Information</Text>
+          <Text style={[styles.cardTitle, { color: theme.primary }]}>👤 Lead Guest</Text>
           <View style={styles.row}>
             <View style={styles.half}>
               <Field label="FIRST NAME *" value={form.first_name} onChange={v => set('first_name', v)} placeholder="John" theme={theme} />
+              <ErrText msg={errors.first_name} />
             </View>
             <View style={styles.half}>
               <Field label="LAST NAME *"  value={form.last_name}  onChange={v => set('last_name', v)}  placeholder="Doe" theme={theme} />
+              <ErrText msg={errors.last_name} />
             </View>
           </View>
           <Field label="EMAIL *" value={form.email} onChange={v => set('email', v)} placeholder="john@email.com" keyboard="email-address" theme={theme} />
-
-          {/* Nationality first so dial code auto-sets */}
+          <ErrText msg={errors.email} />
           <DropdownField label="NATIONALITY" value={form.nationality} options={NATIONALITIES} onChange={v => set('nationality', v)} theme={theme} />
-
-          {/* FIX: phone pre-filled with dial code from nationality */}
           <PhoneField value={form.phone} onChange={v => set('phone', v)} theme={theme} />
+          <ErrText msg={errors.phone} />
         </View>
 
+        {!user && (
+          <View style={[styles.card, { backgroundColor: theme.white }]}>
+            <Text style={[styles.cardTitle, { color: theme.primary }]}>🔒 Create your account</Text>
+            <Text style={{ fontSize: 12, color: theme.textLight, marginBottom: 12, lineHeight: 17 }}>
+              We create an account with this email so you can see and manage this booking later.
+            </Text>
+            <Field label="PASSWORD *" value={pw} onChange={setPw} placeholder="At least 8 characters" secure theme={theme} />
+            <ErrText msg={errors.password} />
+            <Field label="CONFIRM PASSWORD *" value={pw2} onChange={setPw2} placeholder="Repeat password" secure theme={theme} />
+            <ErrText msg={errors.password2} />
+          </View>
+        )}
+
         <View style={[styles.card, { backgroundColor: theme.white }]}>
-          <Text style={[styles.cardTitle, { color: theme.primary }]}>🪪 ID Verification</Text>
+          <Text style={[styles.cardTitle, { color: theme.primary }]}>🪪 ID (optional)</Text>
           <DropdownField label="ID TYPE" value={form.id_type} options={ID_TYPES} onChange={v => set('id_type', v)} theme={theme} />
           <Field label="ID NUMBER" value={form.id_number} onChange={v => set('id_number', v)} placeholder="Enter your ID number" theme={theme} />
         </View>
@@ -192,20 +251,15 @@ export default function BookingStep2Screen({ navigation }) {
             multiline
             numberOfLines={4}
             textAlignVertical="top"
+            maxLength={1000}
           />
         </View>
 
-        <TouchableOpacity
-          style={[styles.nextBtn, { backgroundColor: canProceed ? theme.primary : theme.border }, canProceed && styles.nextBtnShadow]}
-          onPress={handleNext}
-          disabled={!canProceed}
-          activeOpacity={0.85}
-        >
-          <Text style={[styles.nextBtnText, { color: canProceed ? theme.secondary : theme.textLight }]}>
-            Continue to Payment →
-          </Text>
+        <TouchableOpacity style={[styles.nextBtn, { backgroundColor: theme.primary }, styles.nextBtnShadow]} onPress={handleNext} activeOpacity={0.85}>
+          <Text style={[styles.nextBtnText, { color: theme.secondary }]}>Continue to Payment →</Text>
         </TouchableOpacity>
       </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }

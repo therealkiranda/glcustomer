@@ -9,6 +9,8 @@ import {
   Platform, ScrollView,
 } from 'react-native';
 import { useTheme } from '../../context/ThemeContext';
+import { leaveAuth } from '../../utils/nav';
+import { errMsg } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 
 function Field({ label, value, onChange, placeholder, keyboard, secure, autoCapitalize, theme }) {
@@ -65,6 +67,10 @@ export default function RegisterScreen({ navigation }) {
       Alert.alert('Password Mismatch', 'Passwords do not match.');
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email.trim())) {
+      Alert.alert('Invalid Email', 'Please enter a valid email address.');
+      return;
+    }
     if (form.password.length < 8) {
       Alert.alert('Weak Password', 'Password must be at least 8 characters.');
       return;
@@ -78,15 +84,16 @@ export default function RegisterScreen({ navigation }) {
         phone:      form.phone,
         password:   form.password,
       });
+      leaveAuth(navigation);
     } catch (e) {
-      Alert.alert('Registration Failed', e.response?.data?.error || e.response?.data?.message || 'Please try again.');
+      Alert.alert('Registration Failed', errMsg(e, 'Please try again.'));
     } finally { setLoading(false); }
   };
 
   return (
     <KeyboardAvoidingView
       style={[styles.container, { backgroundColor: theme.background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior="padding"
     >
       <AppStatusBar barStyle="light-content" backgroundColor={theme.primary} />
 
@@ -99,7 +106,7 @@ export default function RegisterScreen({ navigation }) {
         <Text style={styles.topSub}>Join us for seamless bookings and exclusive perks</Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <View style={styles.nameRow}>
           <View style={styles.half}>
             <Field label="First Name *" value={form.first_name} onChange={v => set('first_name', v)} placeholder="John" theme={theme} />

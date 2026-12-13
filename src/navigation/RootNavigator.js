@@ -11,6 +11,8 @@ import BookingNavigator    from './BookingNavigator';
 import RoomDetailScreen    from '../screens/rooms/RoomDetailScreen';
 import BookingDetailScreen from '../screens/mybookings/BookingDetailScreen';
 import BlogPostScreen      from '../screens/blog/BlogPostScreen';
+import AmenitiesScreen     from '../screens/amenities/AmenitiesScreen';
+import AmenityDetailScreen from '../screens/amenities/AmenityDetailScreen';
 import LoginScreen         from '../screens/auth/LoginScreen';
 import RegisterScreen      from '../screens/auth/RegisterScreen';
 
@@ -27,6 +29,8 @@ export default function RootNavigator() {
       <Stack.Screen name="RoomDetail"    component={RoomDetailScreen} />
       <Stack.Screen name="BookingDetail" component={BookingDetailScreen} />
       <Stack.Screen name="BlogPost"      component={BlogPostScreen} />
+      <Stack.Screen name="Amenities"     component={AmenitiesScreen} />
+      <Stack.Screen name="AmenityDetail" component={AmenityDetailScreen} />
       <Stack.Screen name="Login"         component={LoginScreen} />
       <Stack.Screen name="Register"      component={RegisterScreen} />
       <Stack.Screen
