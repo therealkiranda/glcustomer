@@ -14,9 +14,13 @@ import Animated, {
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { useBooking, formatPrice } from '../../context/BookingContext';
+import HomeSearch from '../../components/booking/HomeSearch';
+import { LinearGradient } from 'expo-linear-gradient';
+import AmenityCard from '../../components/ui/AmenityCard';
 import AnimatedCard from '../../components/ui/AnimatedCard';
 import { RoomCardSkeleton } from '../../components/ui/SkeletonLoader';
 import api from '../../services/api';
+import { fillMissingImages } from '../../utils/roomMedia';
 import { imgUrl } from '../../services/config';
 import { roomName, roomPrice, roomImages, roomAvailable, roomSoldOut, todayStr } from '../../utils/rooms';
 
@@ -108,9 +112,8 @@ function RoomCard({ room, onPress, theme, currency }) {
       <View style={styles.roomInfo}>
         <Text style={[styles.roomName, { color: theme.primary }]} numberOfLines={1}>{roomName(room)}</Text>
         <View style={styles.roomMeta}>
-          {room.max_adults && <Text style={[styles.roomMetaText, { color: theme.textLight }]}>👥 {room.max_adults} guests</Text>}
-          {room.bed_type   && <Text style={[styles.roomMetaText, { color: theme.textLight }]}>🛏 {room.bed_type}</Text>}
-          {room.floor      && <Text style={[styles.roomMetaText, { color: theme.textLight }]}>🏢 Floor {room.floor}</Text>}
+          {(room.max_occupancy || room.max_adults) ? <Text style={[styles.roomMetaText, { color: theme.textLight }]}>👥 Sleeps {room.max_occupancy || room.max_adults}</Text> : null}
+          {room.bed_type ? <Text style={[styles.roomMetaText, { color: theme.textLight }]}>🛏 {room.bed_type}</Text> : null}
         </View>
         <TouchableOpacity style={[styles.bookBtn, { backgroundColor: theme.primary }]} onPress={onPress}>
           <Text style={[styles.bookBtnText, { color: theme.secondary }]}>Book Now</Text>
@@ -141,8 +144,22 @@ function ReviewCard({ review, theme }) {
 }
 
 // FIX: Redesigned amenity — horizontal pill style, icon from name keyword
+// Website "hero_slides" carousel: simple auto-advancing background slides (images)
+function HeroSlides({ slides }) {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    if (!slides || slides.length < 2) return undefined;
+    const t = setInterval(() => setI(n => (n + 1) % slides.length), 5000);
+    return () => clearInterval(t);
+  }, [slides]);
+  const cur = slides?.[i];
+  if (!cur) return null;
+  return <Image source={{ uri: imgUrl(cur.url) }} style={StyleSheet.absoluteFill} resizeMode="cover" />;
+}
+
 function AmenityItem({ amenity, theme }) {
-  const icon = amenity.icon || getAmenityIcon(amenity.name);
+  // The website stores a icon *name* (e.g. "UtensilsCrossed"), not an emoji — only use it when it really is an emoji.
+  const icon = (amenity.icon && !/^[A-Za-z0-9_-]+$/.test(amenity.icon)) ? amenity.icon : getAmenityIcon(`${amenity.name} ${amenity.category || ''}`);
   return (
     <View style={[styles.amenityPill, { backgroundColor: theme.white, borderColor: theme.border }]}>
       <Text style={styles.amenityPillIcon}>{icon}</Text>
@@ -183,13 +200,13 @@ export default function HomeScreen({ navigation }) {
       api.get('/public/blog').catch(() => ({ data: [] })),
     ]).then(([r, rv, am, bl]) => {
       const roomData = Array.isArray(r.data) ? r.data : (r.data?.data || r.data?.rooms || []);
-      setRooms(roomData.slice(0, 6));
+      { const first = roomData.slice(0, 6); setRooms(first); fillMissingImages(first).then(full => { if (full !== first) setRooms(full); }); }
 
       const revData = Array.isArray(rv.data) ? rv.data : (rv.data?.data || []);
       setReviews(revData.filter(x => x.is_approved !== false).slice(0, 5));
 
       const amData = Array.isArray(am.data) ? am.data : (am.data?.data || []);
-      setAmenities(amData.slice(0, 12));
+      setAmenities(amData);
 
       const blData = Array.isArray(bl.data) ? bl.data : (bl.data?.data || bl.data?.posts || []);
       setBlog(blData.slice(0, 3));
@@ -211,27 +228,33 @@ export default function HomeScreen({ navigation }) {
 
       <ScrollView showsVerticalScrollIndicator={false} scrollEventThrottle={16}>
         {/* HERO */}
-        <View style={styles.hero}>
+        <View style={[styles.hero, { backgroundColor: theme.primary }]}>
           <Animated.View style={[StyleSheet.absoluteFill, heroStyle]}>
-            {hotel.hero_video_path
-              ? <HeroVideo uri={imgUrl(hotel.hero_video_path)} />
-              : hotel.hero_image_path
-                ? <Image
-                    source={{ uri: imgUrl(hotel.hero_image_path) }}
-                    style={StyleSheet.absoluteFill}
-                    resizeMode="cover"
-                  />
-                : <View style={[styles.heroBg, { backgroundColor: theme.primary }]} />
-            }
+            {hotel.hero_type === 'slides'
+              ? <HeroSlides slides={hotel.hero_slides} />
+              : hotel.hero_video_path
+                ? <HeroVideo uri={imgUrl(hotel.hero_video_path)} />
+                : hotel.hero_image_path
+                  ? <Image source={{ uri: imgUrl(hotel.hero_image_path) }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                  : null}
+            {/* Dark overlay (website's hero_overlay_opacity) + a bottom gradient so the text is always readable.
+                They live inside the same layer as the photo so they always paint above it. */}
+            {!!hotel.hero_type && (
+              <>
+                <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(6,15,10,${Math.min(Math.max(hotel.hero_overlay ?? 0.45, 0.35), 0.85)})` }]} />
+                <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.55)']} style={[StyleSheet.absoluteFill, { top: '35%' }]} />
+              </>
+            )}
           </Animated.View>
-          <View style={[styles.heroOverlay, hotel.hero_video_path && styles.heroOverlayDark]} />
 
           <Animated.View style={[styles.heroContent, contentStyle]}>
             {user && <Text style={styles.heroGreeting}>Welcome back, {user.first_name} 👋</Text>}
-            <Text style={styles.heroEyebrow}>Welcome to</Text>
-            <Text style={styles.heroHotelName}>{hotel.name || 'Hotel'}</Text>
+            {!!hotel.logo_path && <Image source={{ uri: imgUrl(hotel.logo_path) }} style={styles.heroLogo} resizeMode="contain" />}
+            {!!hotel.est_badge && <Text style={styles.heroEyebrow}>{hotel.est_badge}</Text>}
+            {!hotel.est_badge && !!hotel.name && <Text style={styles.heroEyebrow}>Welcome to</Text>}
+            <Text style={styles.heroHotelName}>{hotel.name || ''}</Text>
             <View style={[styles.heroLine, { backgroundColor: theme.secondary }]} />
-            <Text style={styles.heroTagline}>{hotel.tagline || 'Where Luxury Meets Serenity'}</Text>
+            {!!hotel.tagline && <Text style={styles.heroTagline}>{hotel.tagline}</Text>}
             <TouchableOpacity
               style={[styles.heroBtn, { backgroundColor: theme.secondary }]}
               onPress={() => navigation.navigate('Rooms')}
@@ -241,6 +264,8 @@ export default function HomeScreen({ navigation }) {
             </TouchableOpacity>
           </Animated.View>
         </View>
+
+        <HomeSearch />
 
         {/* STATS — real data from API */}
         {displayStats.length > 0 && (
@@ -278,13 +303,20 @@ export default function HomeScreen({ navigation }) {
             <Text style={[styles.viewAllText, { color: theme.primary }]}>View All Rooms →</Text>
           </TouchableOpacity>
 
-          {/* AMENITIES — FIX: pill style, icon from keyword map */}
+          {/* AMENITIES — 3 cards, then "Explore more" */}
           {amenities.length > 0 && (
             <>
               <SectionTitle title="Amenities" sub="Everything you need" theme={theme} />
-              <View style={styles.amenitiesGrid}>
-                {amenities.map((a, i) => <AmenityItem key={i} amenity={a} theme={theme} />)}
-              </View>
+              {amenities.slice(0, 3).map((a, i) => (
+                <AmenityCard key={a.id ?? i} amenity={a} onPress={() => navigation.navigate('AmenityDetail', { amenity: a })} />
+              ))}
+              <TouchableOpacity
+                style={[styles.moreBtn, { borderColor: theme.primary }]}
+                onPress={() => navigation.navigate('Amenities')}
+                activeOpacity={0.85}
+              >
+                <Text style={[styles.moreBtnText, { color: theme.primary }]}>Explore more amenities →</Text>
+              </TouchableOpacity>
             </>
           )}
 
@@ -302,21 +334,29 @@ export default function HomeScreen({ navigation }) {
           {blog.length > 0 && (
             <>
               <SectionTitle title="From Our Blog" theme={theme} />
-              {blog.map((post, i) => (
+              {blog.slice(0, 1).map((post, i) => (
                 <AnimatedCard
                   key={i}
                   onPress={() => navigation.navigate('BlogPost', { post })}
                   style={styles.blogCard}
                 >
+                  {!!post.featured_image && <Image source={{ uri: imgUrl(post.featured_image) }} style={{ width: '100%', height: 150 }} />}
                   <View style={styles.blogContent}>
                     <Text style={[styles.blogTitle, { color: theme.primary }]} numberOfLines={2}>{post.title}</Text>
                     <Text style={[styles.blogExcerpt, { color: theme.textLight }]} numberOfLines={2}>{post.excerpt || post.summary}</Text>
                     <Text style={[styles.blogDate, { color: theme.secondary }]}>
-                      {post.published_at ? new Date(post.published_at).toLocaleDateString() : ''}
+                      {post.published_at ? new Date(post.published_at).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : ''}
                     </Text>
                   </View>
                 </AnimatedCard>
               ))}
+              <TouchableOpacity
+                style={[styles.moreBtn, { borderColor: theme.primary }]}
+                onPress={() => navigation.navigate('Blog')}
+                activeOpacity={0.85}
+              >
+                <Text style={[styles.moreBtnText, { color: theme.primary }]}>View all posts →</Text>
+              </TouchableOpacity>
             </>
           )}
 
@@ -343,13 +383,13 @@ const styles = StyleSheet.create({
   hero: { height: HERO_HEIGHT, justifyContent: 'flex-end' },
   heroBg: { ...StyleSheet.absoluteFillObject },
   heroOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.28)' },
-  heroOverlayDark: { backgroundColor: 'rgba(0,0,0,0.42)' },
+  heroLogo: { width: 84, height: 84, marginBottom: 14, alignSelf: 'flex-start' },
   heroContent: { padding: 28, paddingBottom: 48 },
   heroGreeting: { fontSize: 13, color: 'rgba(255,255,255,0.65)', marginBottom: 4 },
-  heroEyebrow: { fontSize: 12, color: 'rgba(255,255,255,0.7)', letterSpacing: 3, textTransform: 'uppercase', marginBottom: 8 },
-  heroHotelName: { fontSize: 40, fontWeight: '800', color: '#fff', letterSpacing: -1, marginBottom: 12, lineHeight: 48 },
+  heroEyebrow: { fontSize: 12, color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6, letterSpacing: 3, textTransform: 'uppercase', marginBottom: 8 },
+  heroHotelName: { fontSize: 40, fontWeight: '800', color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 8, letterSpacing: -1, marginBottom: 12, lineHeight: 48 },
   heroLine: { width: 50, height: 2, marginBottom: 12 },
-  heroTagline: { fontSize: 15, color: 'rgba(255,255,255,0.8)', lineHeight: 24, marginBottom: 24 },
+  heroTagline: { fontSize: 15, color: '#fff', textShadowColor: 'rgba(0,0,0,0.6)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6, lineHeight: 24, marginBottom: 24 },
   heroBtn: { alignSelf: 'flex-start', paddingHorizontal: 28, paddingVertical: 14, borderRadius: 999, shadowColor: '#c9a96e', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.5, shadowRadius: 12, elevation: 8 },
   heroBtnText: { fontSize: 14, fontWeight: '800', letterSpacing: 1 },
   statsBar: { flexDirection: 'row', paddingVertical: 20, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 4 },
@@ -380,6 +420,8 @@ const styles = StyleSheet.create({
   viewAllText: { fontSize: 14, fontWeight: '700' },
   // FIX: wrap grid instead of tiny vertical squares
   amenitiesGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 8 },
+  moreBtn: { borderWidth: 1.5, borderRadius: 14, paddingVertical: 14, alignItems: 'center', marginBottom: 24 },
+  moreBtnText: { fontSize: 14, fontWeight: '800' },
   amenityPill: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, borderWidth: 1 },
   amenityPillIcon: { fontSize: 16 },
   amenityPillName: { fontSize: 13, fontWeight: '600' },

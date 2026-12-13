@@ -21,11 +21,11 @@ const { width, height } = Dimensions.get('window');
 
 // Slides are generated at render time so hotel.name is always live
 function buildSlides(hotelName) {
-  const name = hotelName || 'Luxury';
+  const name = hotelName || '';
   return [
     {
       id: '1', emoji: '🏨',
-      headline: `Welcome to\n${name}`,
+      headline: name ? `Welcome to\n${name}` : 'Welcome',
       sub: 'Experience world-class hospitality. Book, manage, and enjoy your stay — all in one place.',
       bg: '#0f2419', accent: '#c9a96e',
       detail: 'Seamless booking · Instant confirmation',

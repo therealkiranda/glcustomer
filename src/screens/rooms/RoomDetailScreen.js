@@ -2,7 +2,7 @@
 // Author: Kiran Khadka, Contact: +977-9869756622, Mail: therealkiranda@gmail.com
 // © 2026 Kiran Khadka. All rights reserved.
 import AppStatusBar from '../../components/ui/AppStatusBar';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Alert } from 'react-native';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
@@ -13,6 +13,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useTheme } from '../../context/ThemeContext';
 import { useBooking, formatPrice } from '../../context/BookingContext';
+import api from '../../services/api';
 import { imgUrl } from '../../services/config';
 import { roomName, roomPrice, roomImages, roomAvailable } from '../../utils/rooms';
 
@@ -29,9 +30,18 @@ function PriceRow({ label, value, last, theme }) {
 }
 
 export default function RoomDetailScreen({ route, navigation }) {
-  const { room }     = route.params;
+  const { room: roomParam } = route.params;
+  const [room, setRoom] = useState(roomParam);
   const { theme, hotel } = useTheme();
   const { currency } = useBooking();
+
+  // Refresh the full category (gallery, amenities, capacity) from the website API
+  useEffect(() => {
+    if (!roomParam?.slug) return;
+    let alive = true;
+    api.get(`/rooms/${roomParam.slug}`).then(r => { if (alive && r.data?.id) setRoom(prev => ({ ...prev, ...r.data, availability: prev.availability })); }).catch(() => {});
+    return () => { alive = false; };
+  }, [roomParam?.slug]);
   const [imgIdx, setImgIdx] = useState(0);
   const scrollY = useSharedValue(0);
 
@@ -46,10 +56,18 @@ export default function RoomDetailScreen({ route, navigation }) {
     opacity: interpolate(scrollY.value, [0, 120], [1, 0.3], Extrapolation.CLAMP),
   }));
 
+  const openBooking = (roomId) => {
+    if (Number(hotel?.booking_system_enabled ?? 1) === 0) {
+      Alert.alert('Online booking unavailable', hotel.maintenance_message || 'Online booking is temporarily unavailable. Please contact the hotel.');
+      return;
+    }
+    navigation.navigate('BookingFlow', { screen: 'Step1', params: { room, categoryName: roomName(room), roomId } });
+  };
   const price     = roomPrice(room);
-  const images    = roomImages(room);
+  const individual = Array.isArray(room.individual_rooms) ? room.individual_rooms : [];
+  // Category photos first; if the hotel attached photos to individual rooms instead, use those.
+  const images    = [...new Set([...roomImages(room), ...individual.flatMap(r => roomImages(r))])];
   const amenities = room.amenities || room.facilities || [];
-  const total     = price * 1.23;
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
@@ -116,8 +134,8 @@ export default function RoomDetailScreen({ route, navigation }) {
               <Text style={[styles.roomName, { color: theme.primary }]}>
                 {roomName(room)}
               </Text>
-              {room.room_number && (
-                <Text style={[styles.roomNum, { color: theme.textLight }]}>Room #{room.room_number}</Text>
+              {!!room.short_description && (
+                <Text style={[styles.roomNum, { color: theme.textLight }]}>{room.short_description}</Text>
               )}
             </View>
             {room.availability && roomAvailable(room) && (
@@ -131,10 +149,10 @@ export default function RoomDetailScreen({ route, navigation }) {
           {/* Meta pills */}
           <View style={styles.metaRow}>
             {[
-              room.max_adults   && `👥 ${room.max_adults} guests`,
-              room.bed_type     && `🛏 ${room.bed_type}`,
-              room.floor        && `🏢 Floor ${room.floor}`,
-              room.area_sqft    && `📐 ${room.area_sqft} sqft`,
+              (room.max_occupancy || room.max_adults) && `👥 Sleeps ${room.max_occupancy || room.max_adults}`,
+              room.bed_type     && `🛏 ${room.bed_count > 1 ? room.bed_count + ' × ' : ''}${room.bed_type}`,
+              room.floor_range  && `🏢 Floor ${room.floor_range}`,
+              Number(room.size_sqm) > 0 && `📐 ${Number(room.size_sqm)} m²`,
               room.view_type    && `🪟 ${room.view_type}`,
             ].filter(Boolean).map((t, i) => (
               <View key={i} style={[styles.metaPill, { backgroundColor: theme.primary + '12' }]}>
@@ -158,22 +176,52 @@ export default function RoomDetailScreen({ route, navigation }) {
               <View style={styles.amenitiesGrid}>
                 {amenities.map((a, i) => (
                   <View key={i} style={[styles.amenityChip, { backgroundColor: theme.background, borderColor: theme.border }]}>
-                    <Text style={styles.amenityIcon}>{a.icon || '✓'}</Text>
-                    <Text style={[styles.amenityName, { color: theme.text }]}>{a.name || a}</Text>
+                    <Text style={styles.amenityIcon}>✓</Text>
+                    <Text style={[styles.amenityName, { color: theme.text }]}>{typeof a === 'string' ? a : (a.name || a.label)}</Text>
                   </View>
                 ))}
               </View>
             </View>
           )}
 
-          {/* Price Breakdown */}
+          {/* Pricing */}
           <View style={[styles.section, { backgroundColor: theme.white }]}>
-            <Text style={[styles.sectionTitle, { color: theme.primary }]}>Price Breakdown</Text>
-            <PriceRow label="Base rate"          value={`${formatPrice(price, currency)}/night`}          theme={theme} />
-            <PriceRow label="VAT (13%)"          value={`${formatPrice(price * 0.13, currency)}/night`}  theme={theme} />
-            <PriceRow label="Service (10%)"      value={`${formatPrice(price * 0.10, currency)}/night`}  theme={theme} />
-            <PriceRow label="Total per night"    value={formatPrice(total, currency)}                     theme={theme} last />
+            <Text style={[styles.sectionTitle, { color: theme.primary }]}>Pricing</Text>
+            <PriceRow label="Rate from" value={`${formatPrice(price, currency)}/night`} theme={theme} />
+            {Number(room.weekend_price) > 0 && <PriceRow label="Weekend rate" value={`${formatPrice(Number(room.weekend_price), currency)}/night`} theme={theme} />}
+            <PriceRow label="Taxes & service charge" value="Added at checkout" theme={theme} last />
           </View>
+
+          {/* Rooms in this category (like the website): all rooms, dates are chosen later in booking */}
+          {individual.length > 0 && (
+            <View style={[styles.section, { backgroundColor: theme.white }]}>
+              <Text style={[styles.sectionTitle, { color: theme.primary }]}>Rooms in this category ({individual.length})</Text>
+              {individual.map(r => {
+                const pic = roomImages(r)[0] || images[0];
+                const rp  = Number(r.current_price) > 0 ? Number(r.current_price) : price;
+                return (
+                  <TouchableOpacity
+                    key={r.id}
+                    activeOpacity={0.85}
+                    style={[styles.roomRow, { borderColor: theme.border }]}
+                    onPress={() => openBooking(r.id)}
+                  >
+                    {pic
+                      ? <Image source={{ uri: imgUrl(pic) }} style={styles.roomThumb} />
+                      : <View style={[styles.roomThumb, { backgroundColor: theme.primary + '18', alignItems: 'center', justifyContent: 'center' }]}><Text style={{ fontSize: 26 }}>🛏</Text></View>}
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.roomRowTitle, { color: theme.primary }]}>Room {r.room_number}</Text>
+                      <Text style={[styles.roomRowMeta, { color: theme.textLight }]} numberOfLines={2}>
+                        {[r.floor != null && r.floor !== '' ? `Floor ${r.floor}` : null, r.wing || null, r.view_type || null, Number(r.size_sqm) > 0 ? `${Number(r.size_sqm)} m²` : null, r.bed_type || null].filter(Boolean).join(' · ')}
+                      </Text>
+                      <Text style={[styles.roomRowPrice, { color: theme.primary }]}>{formatPrice(rp, currency)} <Text style={{ fontWeight: '400', color: theme.textLight, fontSize: 12 }}>/night</Text></Text>
+                    </View>
+                    <Text style={{ color: theme.secondary, fontWeight: '800', fontSize: 13 }}>Select →</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
 
           {/* Policies */}
           <View style={[styles.section, { backgroundColor: theme.white }]}>
@@ -200,22 +248,16 @@ export default function RoomDetailScreen({ route, navigation }) {
 
       {/* Sticky Footer */}
       <View style={[styles.footer, { backgroundColor: theme.white, borderTopColor: theme.border }]}>
-        <View>
-          <Text style={[styles.footerPrice, { color: theme.primary }]}>{formatPrice(total, currency)}</Text>
-          <Text style={[styles.footerSub, { color: theme.textLight }]}>per night · incl. all taxes</Text>
+        <View style={{ flex: 1, paddingRight: 12 }}>
+          <Text style={[styles.footerPrice, { color: theme.primary }]}>{formatPrice(price, currency)}</Text>
+          <Text style={[styles.footerSub, { color: theme.textLight }]}>per night · taxes at checkout</Text>
         </View>
         <TouchableOpacity
           style={[styles.bookBtn, { backgroundColor: theme.primary }]}
-          onPress={() => {
-            if (hotel?.booking_system_enabled === 0 || hotel?.booking_system_enabled === false) {
-              Alert.alert('Online booking unavailable', hotel.maintenance_message || 'Online booking is temporarily unavailable. Please contact the hotel.');
-              return;
-            }
-            navigation.navigate('BookingFlow', { screen: 'Step1', params: { room } });
-          }}
+          onPress={() => openBooking()}
           activeOpacity={0.85}
         >
-          <Text style={[styles.bookBtnText, { color: theme.secondary }]}>Book This Room →</Text>
+          <Text style={[styles.bookBtnText, { color: theme.secondary }]} numberOfLines={1}>Choose rooms →</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -276,10 +318,15 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     shadowColor: '#000', shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.06, shadowRadius: 12, elevation: 12,
   },
+  roomRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 14, padding: 10, marginBottom: 10 },
+  roomThumb: { width: 72, height: 72, borderRadius: 10 },
+  roomRowTitle: { fontSize: 16, fontWeight: '800' },
+  roomRowMeta: { fontSize: 12, marginTop: 2 },
+  roomRowPrice: { fontSize: 14, fontWeight: '800', marginTop: 4 },
   footerPrice: { fontSize: 24, fontWeight: '800' },
   footerSub: { fontSize: 11, marginTop: 2 },
   bookBtn: {
-    borderRadius: 14, paddingHorizontal: 24, paddingVertical: 16,
+    borderRadius: 14, paddingHorizontal: 20, paddingVertical: 16, flexShrink: 0,
     shadowColor: '#1a3c2e', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.3, shadowRadius: 10, elevation: 6,
   },
   bookBtnText: { fontSize: 14, fontWeight: '800', letterSpacing: 0.5 },

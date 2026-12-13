@@ -2,16 +2,14 @@
 // Author: Kiran Khadka, Contact: +977-9869756622, Mail: therealkiranda@gmail.com
 // © 2026 Kiran Khadka. All rights reserved.
 import AppStatusBar from '../../components/ui/AppStatusBar';
+import KeyboardView from '../../components/ui/KeyboardView';
 import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  TextInput, Alert, ActivityIndicator, Modal, FlatList,
+  TextInput, Alert, ActivityIndicator, Linking,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
-import { useBooking, CURRENCIES } from '../../context/BookingContext';
-import { CURRENCY_CHOSEN_KEY } from '../../components/ui/CurrencyPickerModal';
 import api from '../../services/api';
 
 function MenuItem({ icon, label, value, onPress, danger, last }) {
@@ -46,87 +44,6 @@ function Field({ label, value, onChange, keyboard, secure }) {
   );
 }
 
-// FIX: premium dropdown instead of chip grid
-function CurrencySection({ theme }) {
-  const { currency, setCurrency } = useBooking();
-  const [show, setShow] = useState(false);
-  const current = CURRENCIES.find(c => c.code === currency) || CURRENCIES[0];
-
-  const handleChange = async (code) => {
-    setCurrency(code);
-    await AsyncStorage.setItem(CURRENCY_CHOSEN_KEY, code);
-    setShow(false);
-  };
-
-  return (
-    <View style={[styles.card, { backgroundColor: theme.white }]}>
-      <Text style={[styles.cardTitle, { color: theme.primary }]}>💱 Display Currency</Text>
-      <Text style={[styles.currencyHint, { color: theme.textLight }]}>
-        All prices across the app display in this currency
-      </Text>
-
-      {/* Dropdown trigger */}
-      <TouchableOpacity
-        style={[styles.currencyDropdown, { borderColor: theme.primary, backgroundColor: theme.primary + '08' }]}
-        onPress={() => setShow(true)}
-        activeOpacity={0.8}
-      >
-        <View style={styles.currencyDropdownLeft}>
-          <Text style={styles.currencyDropdownFlag}>{current.flag}</Text>
-          <View>
-            <Text style={[styles.currencyDropdownCode, { color: theme.primary }]}>{current.code}</Text>
-            <Text style={[styles.currencyDropdownSymbol, { color: theme.textLight }]}>Symbol: {current.symbol}</Text>
-          </View>
-        </View>
-        <Text style={[styles.currencyDropdownArrow, { color: theme.primary }]}>▾</Text>
-      </TouchableOpacity>
-
-      {/* Full-screen modal picker */}
-      <Modal visible={show} transparent animationType="slide">
-        <TouchableOpacity style={styles.currencyOverlay} activeOpacity={1} onPress={() => setShow(false)}>
-          <View style={[styles.currencySheet, { backgroundColor: theme.white }]}>
-            <View style={[styles.currencySheetHandle, { backgroundColor: theme.border }]} />
-            <Text style={[styles.currencySheetTitle, { color: theme.primary }]}>Select Currency</Text>
-            <FlatList
-              data={CURRENCIES}
-              keyExtractor={c => c.code}
-              renderItem={({ item: c }) => {
-                const active = currency === c.code;
-                return (
-                  <TouchableOpacity
-                    style={[
-                      styles.currencyOption,
-                      { borderBottomColor: theme.border },
-                      active && { backgroundColor: theme.primary + '08' },
-                    ]}
-                    onPress={() => handleChange(c.code)}
-                    activeOpacity={0.75}
-                  >
-                    <Text style={styles.currencyOptionFlag}>{c.flag}</Text>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.currencyOptionCode, { color: active ? theme.primary : theme.text }]}>
-                        {c.code}
-                      </Text>
-                      <Text style={[styles.currencyOptionSymbol, { color: theme.textLight }]}>
-                        Symbol: {c.symbol}
-                      </Text>
-                    </View>
-                    {active && (
-                      <View style={[styles.currencyCheck, { backgroundColor: theme.primary }]}>
-                        <Text style={styles.currencyCheckTxt}>✓</Text>
-                      </View>
-                    )}
-                  </TouchableOpacity>
-                );
-              }}
-            />
-          </View>
-        </TouchableOpacity>
-      </Modal>
-    </View>
-  );
-}
-
 export default function ProfileScreen({ navigation }) {
   const { theme, hotel } = useTheme();
   const { user, logout, updateUser } = useAuth();
@@ -145,6 +62,11 @@ export default function ProfileScreen({ navigation }) {
 
   const set   = (k, v) => setForm(p => ({ ...p, [k]: v }));
   const setPw = (k, v) => setPwForm(p => ({ ...p, [k]: v }));
+
+  const startEdit = () => {
+    setForm({ first_name: user?.first_name || '', last_name: user?.last_name || '', phone: user?.phone || '', nationality: user?.nationality || '' });
+    setEditing(true);
+  };
 
   const handleSave = async () => {
     setSaving(true);
@@ -208,10 +130,6 @@ export default function ProfileScreen({ navigation }) {
             </TouchableOpacity>
           </View>
 
-          {/* Currency available even for guests */}
-          <View style={styles.body}>
-            <CurrencySection theme={theme} />
-          </View>
         </ScrollView>
       </View>
     );
@@ -224,7 +142,8 @@ export default function ProfileScreen({ navigation }) {
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <AppStatusBar barStyle="light-content" backgroundColor={theme.primary} />
 
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <KeyboardView>
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: 120 }}>
         {/* Header */}
         <View style={[styles.header, { backgroundColor: theme.primary }]}>
           <View style={[styles.avatar, { borderColor: theme.secondary }]}>
@@ -244,7 +163,7 @@ export default function ProfileScreen({ navigation }) {
           <View style={[styles.card, { backgroundColor: theme.white }]}>
             <View style={styles.cardHeader}>
               <Text style={[styles.cardTitle, { color: theme.primary }]}>👤 Personal Info</Text>
-              <TouchableOpacity onPress={() => editing ? handleSave() : setEditing(true)} disabled={saving}>
+              <TouchableOpacity onPress={() => editing ? handleSave() : startEdit()} disabled={saving}>
                 {saving
                   ? <ActivityIndicator size="small" color={theme.primary} />
                   : <Text style={[styles.editBtn, { color: theme.primary }]}>{editing ? 'Save' : 'Edit'}</Text>
@@ -282,9 +201,6 @@ export default function ProfileScreen({ navigation }) {
             )}
           </View>
 
-          {/* Currency */}
-          <CurrencySection theme={theme} />
-
           {/* Change Password */}
           <View style={[styles.card, { backgroundColor: theme.white }]}>
             <TouchableOpacity style={styles.cardHeader} onPress={() => setShowPw(v => !v)}>
@@ -313,10 +229,15 @@ export default function ProfileScreen({ navigation }) {
           {/* Menu */}
           <View style={[styles.card, { backgroundColor: theme.white }]}>
             <MenuItem icon="📋" label="My Bookings"   onPress={() => navigation.navigate('Bookings')} />
-            <MenuItem icon="⭐" label="My Reviews"    onPress={() => Alert.alert('Coming soon')} />
-            <MenuItem icon="🔔" label="Notifications" onPress={() => Alert.alert('Coming soon')} />
             <MenuItem icon="📞" label={`Contact ${hotel.name || 'Hotel'}`}
-              onPress={() => Alert.alert('Contact', hotel.phone || hotel.email || '—')}
+              onPress={() => {
+                const buttons = [];
+                if (hotel.phone) buttons.push({ text: `Call ${hotel.phone}`, onPress: () => Linking.openURL(`tel:${hotel.phone.replace(/\s+/g, '')}`) });
+                const mail = hotel.email_reservations || hotel.email;
+                if (mail) buttons.push({ text: 'Send email', onPress: () => Linking.openURL(`mailto:${mail}`) });
+                buttons.push({ text: 'Close', style: 'cancel' });
+                Alert.alert(hotel.name || 'Contact', [hotel.address, hotel.phone, mail].filter(Boolean).join('\n') || 'No contact details have been added yet.', buttons);
+              }}
               last
             />
           </View>
@@ -325,9 +246,10 @@ export default function ProfileScreen({ navigation }) {
             <MenuItem icon="🚪" label="Sign Out" onPress={handleLogout} danger last />
           </View>
 
-          <Text style={[styles.footer, { color: theme.textLight }]}>{hotel.name} · v1.0.0</Text>
+          <Text style={[styles.footer, { color: theme.textLight }]}>{hotel.name ? `${hotel.name} · ` : ''}Hotel PMS v1.2.1{'\n'}Created by Kiran Khadka</Text>
         </View>
       </ScrollView>
+      </KeyboardView>
     </View>
   );
 }
@@ -347,23 +269,6 @@ const styles = StyleSheet.create({
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
   cardTitle: { fontSize: 15, fontWeight: '700' },
   editBtn: { fontSize: 14, fontWeight: '700' },
-  currencyHint: { fontSize: 12, marginBottom: 14, lineHeight: 18 },
-  currencyDropdown: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1.5, borderRadius: 14, padding: 16 },
-  currencyDropdownLeft: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  currencyDropdownFlag: { fontSize: 32 },
-  currencyDropdownCode: { fontSize: 17, fontWeight: '800' },
-  currencyDropdownSymbol: { fontSize: 12, marginTop: 2 },
-  currencyDropdownArrow: { fontSize: 20, fontWeight: '700' },
-  currencyOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
-  currencySheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingBottom: 48, maxHeight: '60%' },
-  currencySheetHandle: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginTop: 12, marginBottom: 4 },
-  currencySheetTitle: { fontSize: 18, fontWeight: '800', paddingHorizontal: 24, paddingVertical: 16 },
-  currencyOption: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 18, borderBottomWidth: 1, gap: 16 },
-  currencyOptionFlag: { fontSize: 28 },
-  currencyOptionCode: { fontSize: 16, fontWeight: '700' },
-  currencyOptionSymbol: { fontSize: 12, marginTop: 3 },
-  currencyCheck: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  currencyCheckTxt: { color: '#fff', fontSize: 14, fontWeight: '800' },
   row: { flexDirection: 'row', gap: 10 },
   half: { flex: 1 },
   field: { marginBottom: 12 },

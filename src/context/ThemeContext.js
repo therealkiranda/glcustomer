@@ -43,22 +43,37 @@ export const ThemeProvider = ({ children }) => {
         // Use the hero media of the theme that is active on the website (layout_theme),
         // then fall back to any other theme's media. The website only plays the video when
         // Admin → Theme → Hero type is "video", so the app does the same.
+        // Same rule as the website Home page: theme video → theme image → generic hero_video_url
+        // (the website decides image vs video from hero_type; we also look at the file extension).
         const lt = t.layout_theme || 'lumiere';
         const order = [lt, 'lumiere', 'azure', 'noir'];
         const firstOf = (kind) => {
           for (const n of order) if (t[`${n}_hero_${kind}`]) return t[`${n}_hero_${kind}`];
           return null;
         };
-        const wantsVideo = !t.hero_type || t.hero_type === 'video';
-        const heroVideo = wantsVideo ? (firstOf('video') || t.hero_video_url || null) : null;
-        const heroImage = firstOf('image');
+        const isVideoFile = (u) => /\.(mp4|webm|mov|m4v)(\?|$)/i.test(u || '');
+        let heroVideo = firstOf('video');
+        let heroImage = heroVideo ? null : firstOf('image');
+        if (!heroVideo && !heroImage && t.hero_video_url) {
+          if (t.hero_type === 'video' || isVideoFile(t.hero_video_url)) heroVideo = t.hero_video_url;
+          else if (t.hero_type === 'image' || !t.hero_type) heroImage = t.hero_video_url;
+        }
+        let heroSlides = [];
+        try {
+          const raw = t.hero_slides ? (Array.isArray(t.hero_slides) ? t.hero_slides : JSON.parse(t.hero_slides)) : [];
+          heroSlides = Array.isArray(raw) ? raw.filter(x => x && x.url) : [];
+        } catch { heroSlides = []; }
+        const ov = parseFloat(t.hero_overlay_opacity);
+        const heroOverlay = Number.isFinite(ov) ? Math.min(Math.max(ov, 0), 0.95) : 0.45;
 
         if (d?.hotel) {
           setHotel({
             ...d.hotel,
             hero_video_path: heroVideo,
             hero_image_path: heroImage,
-            hero_type: heroVideo ? 'video' : heroImage ? 'image' : null,
+            hero_slides: heroSlides,
+            hero_overlay: heroOverlay,
+            hero_type: heroSlides.length ? 'slides' : heroVideo ? 'video' : heroImage ? 'image' : null,
           });
         }
       })

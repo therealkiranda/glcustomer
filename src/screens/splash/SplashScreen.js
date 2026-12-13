@@ -3,14 +3,13 @@
 // © 2026 Kiran Khadka. All rights reserved.
 import AppStatusBar from '../../components/ui/AppStatusBar';
 import React, { useEffect, useState, useRef } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, Image } from 'react-native';
+import { imgUrl } from '../../services/config';
 import Animated, {
   useSharedValue, useAnimatedStyle, withTiming, withDelay, Easing,
 } from 'react-native-reanimated';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../../context/ThemeContext';
-import { useBooking } from '../../context/BookingContext';
-import CurrencyPickerModal, { CURRENCY_CHOSEN_KEY } from '../../components/ui/CurrencyPickerModal';
 
 // Minimum splash display time so it doesn't flash
 const MIN_SPLASH_MS = 2000;
@@ -21,9 +20,7 @@ const ONBOARDING_VERSION = 'v2';
 
 export default function SplashScreen({ navigation }) {
   const { theme, hotel, ready } = useTheme();
-  const { setCurrency }         = useBooking();
 
-  const [showCurrency, setShowCurrency] = useState(false);
   const destinationRef = useRef('Main');
   const startTime      = useRef(Date.now());
   const navigated      = useRef(false);
@@ -57,44 +54,27 @@ export default function SplashScreen({ navigation }) {
     tagOpacity.value  = withDelay(900, withTiming(1, { duration: 400 }));
   }, []);
 
+  const proceeding = useRef(false);
   const proceed = async () => {
-    if (navigated.current) return;
+    if (navigated.current || proceeding.current) return;
+    proceeding.current = true;
 
-    // Restore saved currency
+    let dest = 'Onboarding';
     try {
-      const [onboardedVersion, savedCurrency, currencyChosen] = await Promise.all([
-        AsyncStorage.getItem('gl_onboarded'),
-        AsyncStorage.getItem(CURRENCY_CHOSEN_KEY),
-        AsyncStorage.getItem(CURRENCY_CHOSEN_KEY),
-      ]);
-
-      if (savedCurrency) setCurrency(savedCurrency);
-      // Show onboarding if never seen OR if app version changed
-      const hasOnboarded = onboardedVersion === ONBOARDING_VERSION;
-      destinationRef.current = hasOnboarded ? 'Main' : 'Onboarding';
-
-      // Ensure minimum display time
-      const elapsed   = Date.now() - startTime.current;
-      const remaining = Math.max(0, MIN_SPLASH_MS - elapsed);
-
-      setTimeout(() => {
-        if (navigated.current) return;
-        if (!currencyChosen) {
-          // First time — show currency picker
-          setShowCurrency(true);
-        } else {
-          navigated.current = true;
-          navigation.replace(destinationRef.current);
-        }
-      }, remaining);
+      // Show onboarding if never seen OR if the onboarding version changed
+      const onboardedVersion = await AsyncStorage.getItem('gl_onboarded');
+      dest = onboardedVersion === ONBOARDING_VERSION ? 'Main' : 'Onboarding';
     } catch {
-      // AsyncStorage failed — just navigate
-      setTimeout(() => {
-        if (navigated.current) return;
-        navigated.current = true;
-        navigation.replace('Main');
-      }, MIN_SPLASH_MS);
+      dest = 'Main'; // AsyncStorage failed — never block the guest on the splash
     }
+
+    // Ensure minimum display time
+    const remaining = Math.max(0, MIN_SPLASH_MS - (Date.now() - startTime.current));
+    setTimeout(() => {
+      if (navigated.current) return;
+      navigated.current = true;
+      navigation.replace(dest);
+    }, remaining);
   };
 
   // Trigger proceed when ThemeContext is ready OR after API_TIMEOUT_MS max wait
@@ -111,38 +91,30 @@ export default function SplashScreen({ navigation }) {
     if (ready) proceed();
   }, [ready]);
 
-  const handleCurrencyDone = () => {
-    if (navigated.current) return;
-    navigated.current = true;
-    setShowCurrency(false);
-    navigation.replace(destinationRef.current);
-  };
-
   return (
     <View style={[styles.container, { backgroundColor: theme.primary }]}>
       <AppStatusBar barStyle="light-content" backgroundColor={theme.primary} />
 
       <Animated.View style={[styles.logoBox, logoStyle]}>
         <View style={[styles.logoOuter, { borderColor: theme.secondary + '60' }]}>
-          <View style={[styles.logoInner, { backgroundColor: theme.secondary }]}>
-            <Text style={[styles.logoText, { color: theme.primary }]}>
-              {(hotel.name || 'H')[0].toUpperCase()}
-            </Text>
+          <View style={[styles.logoInner, { backgroundColor: hotel.logo_path ? '#fff' : theme.secondary, overflow: 'hidden' }]}>
+            {hotel.logo_path
+              ? <Image source={{ uri: imgUrl(hotel.logo_path) }} style={{ width: '82%', height: '82%' }} resizeMode="contain" />
+              : <Text style={[styles.logoText, { color: theme.primary }]}>{(hotel.name || '')[0]?.toUpperCase() || ''}</Text>}
           </View>
         </View>
       </Animated.View>
 
       <Animated.Text style={[styles.hotelName, { color: '#fff' }, nameStyle]}>
-        {hotel.name || 'Hotel'}
+        {hotel.name || ''}
       </Animated.Text>
 
       <Animated.View style={[styles.line, { backgroundColor: theme.secondary }, lineStyle]} />
 
       <Animated.Text style={[styles.tagline, { color: 'rgba(255,255,255,0.55)' }, tagStyle]}>
-        {hotel.tagline || 'Where Luxury Meets Serenity'}
+        {hotel.tagline || ''}
       </Animated.Text>
 
-      <CurrencyPickerModal visible={showCurrency} onDone={handleCurrencyDone} />
     </View>
   );
 }

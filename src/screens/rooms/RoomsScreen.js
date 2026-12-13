@@ -13,6 +13,7 @@ import AnimatedCard from '../../components/ui/AnimatedCard';
 import { RoomCardSkeleton } from '../../components/ui/SkeletonLoader';
 import api from '../../services/api';
 import { imgUrl } from '../../services/config';
+import { fillMissingImages } from '../../utils/roomMedia';
 import { roomName, roomPrice, roomImages, roomAvailable, roomSoldOut, todayStr } from '../../utils/rooms';
 
 
@@ -36,12 +37,15 @@ export default function RoomsScreen({ navigation }) {
     try {
       const res = await api.get('/rooms', { params: { check_in: todayStr(0), check_out: todayStr(1) } });
       const d   = res.data;
-      setRooms(Array.isArray(d) ? d : (d?.data || d?.rooms || []));
+      const list = Array.isArray(d) ? d : (d?.data || d?.rooms || []);
+      setRooms(list);
+      fillMissingImages(list).then(full => { if (full !== list) setRooms(full); });
     } catch {}
     finally { setLoading(false); setRefreshing(false); }
   }, []);
 
-  useEffect(() => { fetchRooms(); }, []);
+  const mounted = React.useRef(false);
+  useEffect(() => { if (mounted.current) return; mounted.current = true; fetchRooms(); }, []);
 
   const filtered = rooms.filter(r => {
     const q           = search.toLowerCase();
@@ -61,7 +65,7 @@ export default function RoomsScreen({ navigation }) {
       <AnimatedCard
         onPress={() => navigation.navigate('RoomDetail', { room })}
         style={styles.card}
-        delay={index * 60}
+        animate={false}
       >
         <View style={styles.imageBox}>
           {url
@@ -79,9 +83,9 @@ export default function RoomsScreen({ navigation }) {
               <Text style={styles.availText}>AVAILABLE</Text>
             </View>
           )}
-          {room.floor && (
+          {room.availability && roomAvailable(room) && Number(room.availability.available_rooms) <= 3 && (
             <View style={[styles.floorBadge, { backgroundColor: 'rgba(0,0,0,0.55)' }]}>
-              <Text style={styles.floorText}>Floor {room.floor}</Text>
+              <Text style={styles.floorText}>{room.availability.available_rooms} left</Text>
             </View>
           )}
         </View>
@@ -91,34 +95,30 @@ export default function RoomsScreen({ navigation }) {
             <Text style={[styles.name, { color: theme.primary }]} numberOfLines={1}>
               {roomName(room)}
             </Text>
-            {room.room_number && (
-              <View style={[styles.roomNumBadge, { backgroundColor: theme.primary + '12' }]}>
-                <Text style={[styles.roomNum, { color: theme.primary }]}>#{room.room_number}</Text>
-              </View>
-            )}
+
           </View>
 
           <View style={styles.metaRow}>
-            {room.max_adults && (
+            {(room.max_occupancy || room.max_adults) ? (
               <View style={[styles.metaChip, { backgroundColor: theme.background }]}>
-                <Text style={[styles.meta, { color: theme.textLight }]}>👥 {room.max_adults} guests</Text>
+                <Text style={[styles.meta, { color: theme.textLight }]}>👥 Sleeps {room.max_occupancy || room.max_adults}</Text>
               </View>
-            )}
+            ) : null}
             {room.bed_type && (
               <View style={[styles.metaChip, { backgroundColor: theme.background }]}>
                 <Text style={[styles.meta, { color: theme.textLight }]}>🛏 {room.bed_type}</Text>
               </View>
             )}
-            {room.area_sqft && (
+            {Number(room.size_sqm) > 0 && (
               <View style={[styles.metaChip, { backgroundColor: theme.background }]}>
-                <Text style={[styles.meta, { color: theme.textLight }]}>📐 {room.area_sqft} sqft</Text>
+                <Text style={[styles.meta, { color: theme.textLight }]}>📐 {Number(room.size_sqm)} m²</Text>
               </View>
             )}
           </View>
 
-          {room.description && (
+          {(room.short_description || room.description) && (
             <Text style={[styles.desc, { color: theme.textLight }]} numberOfLines={2}>
-              {room.description}
+              {room.short_description || room.description}
             </Text>
           )}
 
@@ -131,7 +131,7 @@ export default function RoomsScreen({ navigation }) {
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.bookBtn, { backgroundColor: theme.primary }]}
-              onPress={() => navigation.navigate('BookingFlow', { screen: 'Step1', params: { room } })}
+              onPress={() => navigation.navigate('BookingFlow', { screen: 'Step1', params: { room, categoryName: roomName(room) } })}
             >
               <Text style={[styles.bookBtnText, { color: theme.secondary }]}>Book Now →</Text>
             </TouchableOpacity>
@@ -200,7 +200,7 @@ export default function RoomsScreen({ navigation }) {
           </ScrollView>
         : <FlatList
             data={filtered}
-            keyExtractor={(_, i) => i.toString()}
+            keyExtractor={(r, i) => String(r?.id ?? r?.slug ?? i)}
             renderItem={renderRoom}
             contentContainerStyle={styles.list}
             showsVerticalScrollIndicator={false}
@@ -214,7 +214,7 @@ export default function RoomsScreen({ navigation }) {
             refreshControl={
               <RefreshControl
                 refreshing={refreshing}
-                onRefresh={() => { setRefreshing(true); fetchRooms(); }}
+                onRefresh={() => { if (refreshing) return; setRefreshing(true); fetchRooms(); }}
                 tintColor={theme.primary}
                 colors={[theme.primary]}
               />

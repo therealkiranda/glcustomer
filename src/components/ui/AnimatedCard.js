@@ -10,13 +10,14 @@ import { useTheme } from '../../context/ThemeContext';
 
 const AnimatedTouchable = Animated.createAnimatedComponent(TouchableOpacity);
 
-export default function AnimatedCard({ children, onPress, style, delay = 0 }) {
+export default function AnimatedCard({ children, onPress, style, delay = 0, animate = true }) {
   const { theme } = useTheme();
-  const opacity   = useSharedValue(0);
-  const translateY= useSharedValue(24);
+  const opacity   = useSharedValue(animate ? 0 : 1);
+  const translateY= useSharedValue(animate ? 24 : 0);
   const scale     = useSharedValue(1);
 
   useEffect(() => {
+    if (!animate) return;
     opacity.value    = withDelay(delay, withTiming(1, { duration: 400 }));
     translateY.value = withDelay(delay, withSpring(0, { damping: 18, stiffness: 120 }));
   }, []);

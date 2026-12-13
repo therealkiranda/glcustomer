@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "Hotel Kanyam",
-    "slug": "glcustomer",
-    "version": "1.1.0",
+    "name": "Hotel PMS",
+    "slug": "hotel-pms",
+    "version": "1.2.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
