@@ -11,10 +11,10 @@ import PaymentInstructions from '../../components/booking/PaymentInstructions';
 import { paymentOptions, tempInvoiceRef } from '../../utils/booking';
 
 export default function BookingStep3Screen({ navigation }) {
-  const { theme, hotel } = useTheme();
+  const { theme, hotel, appConfig } = useTheme();
   const { booking, updateBooking } = useBooking();
   const quote = booking.quote;
-  const options = useMemo(() => paymentOptions(hotel), [hotel]);
+  const options = useMemo(() => paymentOptions(hotel, appConfig?.features || {}), [hotel, appConfig?.features]);
   const method = options.some(o => o.value === booking.paymentMethod) ? booking.paymentMethod : options[0]?.value;
 
   useEffect(() => { if (method && method !== booking.paymentMethod) updateBooking({ paymentMethod: method }); }, [method]);

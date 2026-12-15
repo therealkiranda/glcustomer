@@ -1,13 +1,15 @@
 {
   "name": "glcustomer",
-  "version": "1.1.0",
+  "version": "1.2.2",
   "main": "index.js",
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "doctor": "expo-doctor",
-    "fix-deps": "expo install --fix"
+    "fix-deps": "expo install --fix",
+    "build:hotel": "node scripts/build-hotel.js",
+    "config:check": "node scripts/build-hotel.js --check"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",

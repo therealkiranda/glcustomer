@@ -45,7 +45,11 @@ function Field({ label, value, onChange, keyboard, secure }) {
 }
 
 export default function ProfileScreen({ navigation }) {
-  const { theme, hotel } = useTheme();
+  const { theme, hotel, appConfig } = useTheme();
+  const support = appConfig?.support || {};
+  const socials = appConfig?.social_links || {};
+  const openLink = url => { if (url) Linking.openURL(/^https?:\/\//i.test(url) ? url : `https://${url}`).catch(() => {}); };
+  const openWhatsApp = value => { if (!value) return; const raw = String(value).trim(); const url = /^https?:\/\//i.test(raw) ? raw : `https://wa.me/${raw.replace(/\D/g, '')}`; Linking.openURL(url).catch(() => {}); };
   const { user, logout, updateUser } = useAuth();
 
   const [editing, setEditing]   = useState(false);
@@ -129,7 +133,7 @@ export default function ProfileScreen({ navigation }) {
               </Text>
             </TouchableOpacity>
           </View>
-
+          <View style={[styles.card, { backgroundColor: theme.white, margin: 16 }]}><Text style={[styles.cardTitle, { color: theme.primary }]}>Need help?</Text>{support.phone ? <MenuItem icon="📞" label="Call hotel" value={support.phone} onPress={() => Linking.openURL(`tel:${support.phone}`)} /> : null}{support.email ? <MenuItem icon="✉️" label="Email support" value={support.email} onPress={() => Linking.openURL(`mailto:${support.email}`)} /> : null}{support.whatsapp ? <MenuItem icon="💬" label="WhatsApp" onPress={() => openWhatsApp(support.whatsapp)} /> : null}{socials.facebook ? <MenuItem icon="ⓕ" label="Facebook" onPress={() => openLink(socials.facebook)} /> : null}{socials.instagram ? <MenuItem icon="◎" label="Instagram" onPress={() => openLink(socials.instagram)} /> : null}{socials.tiktok ? <MenuItem icon="♪" label="TikTok" onPress={() => openLink(socials.tiktok)} /> : null}{socials.website ? <MenuItem icon="🌐" label="Website" last onPress={() => openLink(socials.website)} /> : null}</View>
         </ScrollView>
       </View>
     );
@@ -200,6 +204,8 @@ export default function ProfileScreen({ navigation }) {
               </>
             )}
           </View>
+
+          <View style={[styles.card, { backgroundColor: theme.white }]}><Text style={[styles.cardTitle, { color: theme.primary }]}>Need help?</Text>{support.phone ? <MenuItem icon="📞" label="Call hotel" value={support.phone} onPress={() => Linking.openURL(`tel:${support.phone}`)} /> : null}{support.email ? <MenuItem icon="✉️" label="Email support" value={support.email} onPress={() => Linking.openURL(`mailto:${support.email}`)} /> : null}{support.whatsapp ? <MenuItem icon="💬" label="WhatsApp" onPress={() => openWhatsApp(support.whatsapp)} /> : null}{socials.facebook ? <MenuItem icon="ⓕ" label="Facebook" onPress={() => openLink(socials.facebook)} /> : null}{socials.instagram ? <MenuItem icon="◎" label="Instagram" onPress={() => openLink(socials.instagram)} /> : null}{socials.tiktok ? <MenuItem icon="♪" label="TikTok" onPress={() => openLink(socials.tiktok)} /> : null}{socials.website ? <MenuItem icon="🌐" label="Website" last onPress={() => openLink(socials.website)} /> : null}</View>
 
           {/* Change Password */}
           <View style={[styles.card, { backgroundColor: theme.white }]}>

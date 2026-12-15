@@ -12,7 +12,7 @@ import api from '../../services/api';
 const nightsBetween = (a, b) => (a && b ? Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5) : 0);
 
 export default function HomeSearch() {
-  const { theme, hotel } = useTheme();
+  const { theme, hotel, appConfig } = useTheme();
   const { booking, updateBooking } = useBooking();
   const navigation = useNavigation();
   const [checkIn, setCheckIn]   = useState(booking.checkIn && booking.checkIn >= todayStr(0) ? booking.checkIn : todayStr(0));
@@ -76,14 +76,14 @@ export default function HomeSearch() {
 
       {!!error && <Text style={s.err}>{error}</Text>}
       <TouchableOpacity style={[s.btn, { backgroundColor: theme.primary }]} onPress={search} activeOpacity={0.85}>
-        <Text style={[s.btnText, { color: theme.secondary }]}>SEARCH ROOMS</Text>
+        <Text style={[s.btnText, { color: theme.secondary }]}>{(appConfig?.labels?.search_rooms || 'Search rooms').toUpperCase()}</Text>
       </TouchableOpacity>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  card: { marginHorizontal: 20, marginTop: -28, marginBottom: 18, borderRadius: 20, padding: 18, shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.12, shadowRadius: 18, elevation: 8 },
+  card: { marginHorizontal: 0, marginTop: 0, marginBottom: 18, borderRadius: 20, padding: 18, shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.12, shadowRadius: 18, elevation: 8 },
   nights: { fontSize: 13, fontWeight: '700', marginTop: 8 },
   label: { fontSize: 11, fontWeight: '800', letterSpacing: 1.5, marginTop: 6, marginBottom: 8 },
   chip: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9, marginRight: 8 },

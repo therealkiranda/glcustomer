@@ -4,8 +4,7 @@
 import AppStatusBar from '../../components/ui/AppStatusBar';
 import React, { useState, useRef } from 'react';
 import {
-  View, Text, StyleSheet, Dimensions, TouchableOpacity,
-  FlatList,
+  View, Text, StyleSheet, Dimensions, TouchableOpacity, Image,
 } from 'react-native';
 import Animated, {
   useSharedValue, useAnimatedStyle, useAnimatedScrollHandler,
@@ -13,6 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../../context/ThemeContext';
+import { appAssetUrl } from '../../services/appConfig';
 
 // Must match ONBOARDING_VERSION in SplashScreen.js
 const ONBOARDING_VERSION = 'v2';
@@ -59,16 +59,14 @@ function Slide({ item, index, scrollX }) {
   return (
     <View style={[styles.slide, { width }]}>
       <View style={[styles.slideContent, { backgroundColor: item.bg }]}>
-        <View style={styles.emojiCircle}>
-          <Text style={styles.emoji}>{item.emoji}</Text>
-        </View>
+        {item.image_path ? <Image source={{ uri: appAssetUrl(item.image_path) }} style={styles.slideImage} resizeMode="cover" /> : <View style={styles.emojiCircle}><Text style={styles.emoji}>{item.emoji || '✨'}</Text></View>}
         <Animated.View style={animStyle}>
-          <Text style={[styles.headline, { color: '#fff' }]}>{item.headline}</Text>
+          <Text style={[styles.headline, { color: '#fff' }]}>{item.headline || item.title}</Text>
           <View style={[styles.accentLine, { backgroundColor: item.accent }]} />
-          <Text style={[styles.sub, { color: 'rgba(255,255,255,0.7)' }]}>{item.sub}</Text>
-          <View style={[styles.detailPill, { borderColor: item.accent + '40' }]}>
+          <Text style={[styles.sub, { color: 'rgba(255,255,255,0.7)' }]}>{item.sub || item.description}</Text>
+          {!!item.detail && <View style={[styles.detailPill, { borderColor: item.accent + '40' }]}>
             <Text style={[styles.detailText, { color: item.accent }]}>{item.detail}</Text>
-          </View>
+          </View>}
         </Animated.View>
       </View>
     </View>
@@ -98,8 +96,9 @@ function AnimatedDot({ index, scrollX, active, accent }) {
 }
 
 export default function OnboardingScreen({ navigation }) {
-  const { hotel } = useTheme();
-  const SLIDES = buildSlides(hotel.name);
+  const { hotel, appConfig, theme } = useTheme();
+  const configuredSlides = (appConfig?.onboarding_slides || []).filter(s => s && (s.title || s.description || s.image_path));
+  const SLIDES = configuredSlides.length ? configuredSlides.map((s, i) => ({ id: String(i + 1), ...s, headline: s.title, sub: s.description, bg: theme.primary, accent: theme.secondary, detail: '' })) : buildSlides(hotel.name).map(s => ({ ...s, bg: theme.primary, accent: theme.secondary }));
   const [activeIndex, setActiveIndex] = useState(0);
   const flatRef = useRef(null);
   const scrollX = useSharedValue(0);
@@ -127,8 +126,9 @@ export default function OnboardingScreen({ navigation }) {
   };
 
   const isLast       = activeIndex === SLIDES.length - 1;
-  const currentBg    = SLIDES[activeIndex].bg;
-  const currentAccent= SLIDES[activeIndex].accent;
+  const currentSlide = SLIDES[Math.min(activeIndex, SLIDES.length - 1)];
+  const currentBg    = currentSlide.bg;
+  const currentAccent= currentSlide.accent;
 
   return (
     <View style={[styles.container, { backgroundColor: currentBg }]}>
@@ -197,6 +197,7 @@ const styles = StyleSheet.create({
   skipText: { fontSize: 14, fontWeight: '600' },
   slide: { alignItems: 'center', justifyContent: 'center' },
   slideContent: { flex: 1, width: '100%', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 },
+  slideImage: { width: 220, height: 150, borderRadius: 18, marginBottom: 34 },
   emojiCircle: {
     width: 120, height: 120, borderRadius: 60,
     backgroundColor: 'rgba(255,255,255,0.08)',

@@ -16,11 +16,11 @@ import ProfileScreen     from '../screens/profile/ProfileScreen';
 const Tab = createBottomTabNavigator();
 
 const TABS = [
-  { name: 'Home',     label: 'Home',     icon: '🏠', screen: HomeScreen },
-  { name: 'Rooms',    label: 'Rooms',    icon: '🛏',  screen: RoomsScreen },
-  { name: 'Bookings', label: 'Bookings', icon: '📋',  screen: MyBookingsScreen },
-  { name: 'Blog',     label: 'Blog',     icon: '📰',  screen: BlogScreen },
-  { name: 'Profile',  label: 'Profile',  icon: '👤',  screen: ProfileScreen },
+  { name: 'Home',     label: 'Home',     labelKey: 'home', icon: '🏠', screen: HomeScreen },
+  { name: 'Rooms',    label: 'Rooms',    labelKey: 'rooms', icon: '🛏',  screen: RoomsScreen },
+  { name: 'Bookings', label: 'Bookings', labelKey: 'bookings', icon: '📋',  screen: MyBookingsScreen },
+  { name: 'Blog',     label: 'Blog',     labelKey: 'blog', icon: '📰',  screen: BlogScreen },
+  { name: 'Profile',  label: 'Profile',  labelKey: 'profile', icon: '👤',  screen: ProfileScreen },
 ];
 
 function TabBarItem({ label, icon, active, onPress, theme }) {
@@ -46,7 +46,8 @@ function TabBarItem({ label, icon, active, onPress, theme }) {
 }
 
 function CustomTabBar({ state, descriptors, navigation }) {
-  const { theme } = useTheme();
+  const { theme, appConfig } = useTheme();
+  const labels = appConfig?.labels || {};
   return (
     <View style={[styles.tabBar, { backgroundColor: theme.white, borderTopColor: theme.border }]}>
       {state.routes.map((route, index) => {
@@ -56,7 +57,7 @@ function CustomTabBar({ state, descriptors, navigation }) {
         return (
           <TabBarItem
             key={route.key}
-            label={tab.label}
+            label={labels[tab.labelKey] || tab.label}
             icon={tab.icon}
             active={active}
             theme={theme}

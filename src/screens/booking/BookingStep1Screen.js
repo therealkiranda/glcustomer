@@ -349,8 +349,15 @@ const bkStyles = StyleSheet.create({
 });
 
 export default function BookingStep1Screen({ navigation, route }) {
-  const { theme, hotel } = useTheme();
+  const { theme, hotel, appConfig } = useTheme();
+  const promoEnabled = appConfig?.features?.promo_codes !== false;
   const { booking, updateBooking, nights } = useBooking();
+  useEffect(() => {
+    if (appConfig?.features?.guest_booking === false || appConfig?.maintenance?.enabled) {
+      Alert.alert('Bookings temporarily unavailable', appConfig?.maintenance?.message || 'Online booking is currently unavailable. Please contact the hotel.');
+      navigation.goBack();
+    }
+  }, [appConfig?.features?.guest_booking, appConfig?.maintenance?.enabled]);
   const [rooms, setRooms]       = useState([]);
   const [loading, setLoading]   = useState(false);
   const [quoting, setQuoting]   = useState(false);
@@ -590,7 +597,7 @@ export default function BookingStep1Screen({ navigation, route }) {
               </View>
             ))}
 
-            <Text style={[styles.fieldLabel, { color: theme.textLight }]}>PROMO CODE</Text>
+            {promoEnabled && <><Text style={[styles.fieldLabel, { color: theme.textLight }]}>PROMO CODE</Text>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <TextInput
                 style={[styles.promoInput, { borderColor: theme.border, color: theme.text }]}
@@ -600,7 +607,7 @@ export default function BookingStep1Screen({ navigation, route }) {
               <TouchableOpacity style={[styles.applyBtn, { backgroundColor: theme.primary }, promoBusy && { opacity: 0.6 }]} onPress={applyPromo} disabled={promoBusy}>
                 {promoBusy ? <ActivityIndicator color={theme.secondary} size="small" /> : <Text style={{ color: theme.secondary, fontWeight: '800', fontSize: 13 }}>Apply</Text>}
               </TouchableOpacity>
-            </View>
+            </View></>}
 
             <View style={[styles.selectedBox, { borderColor: theme.primary, backgroundColor: theme.primary + '08' }]}>
               <View style={{ flex: 1 }}>

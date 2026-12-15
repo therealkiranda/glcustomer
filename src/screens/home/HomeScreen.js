@@ -12,6 +12,7 @@ import Animated, {
   useSharedValue, useAnimatedStyle, withTiming, withDelay,
 } from 'react-native-reanimated';
 import { useTheme } from '../../context/ThemeContext';
+import { getHomeSections, isFeatureEnabled } from '../../services/appConfig';
 import { useAuth } from '../../context/AuthContext';
 import { useBooking, formatPrice } from '../../context/BookingContext';
 import HomeSearch from '../../components/booking/HomeSearch';
@@ -80,14 +81,14 @@ function HeroVideo({ uri }) {
 function SectionTitle({ title, sub, theme }) {
   return (
     <View style={styles.sectionHeader}>
-      <Text style={[styles.sectionTitle, { color: theme.primary }]}>{title}</Text>
+      <Text style={[styles.sectionTitle, { color: theme.primary, fontFamily: theme.fontHeading }]}>{title}</Text>
       {sub && <Text style={[styles.sectionSub, { color: theme.textLight }]}>{sub}</Text>}
       <View style={[styles.sectionLine, { backgroundColor: theme.secondary }]} />
     </View>
   );
 }
 
-function RoomCard({ room, onPress, theme, currency }) {
+function RoomCard({ room, onPress, theme, currency, labels = {} }) {
   const price = roomPrice(room);
   const url   = imgUrl(roomImages(room)[0]);
   return (
@@ -116,7 +117,7 @@ function RoomCard({ room, onPress, theme, currency }) {
           {room.bed_type ? <Text style={[styles.roomMetaText, { color: theme.textLight }]}>🛏 {room.bed_type}</Text> : null}
         </View>
         <TouchableOpacity style={[styles.bookBtn, { backgroundColor: theme.primary }]} onPress={onPress}>
-          <Text style={[styles.bookBtnText, { color: theme.secondary }]}>Book Now</Text>
+          <Text style={[styles.bookBtnText, { color: theme.secondary }]}>{labels.book_now || 'Book Now'}</Text>
         </TouchableOpacity>
       </View>
     </AnimatedCard>
@@ -169,7 +170,10 @@ function AmenityItem({ amenity, theme }) {
 }
 
 export default function HomeScreen({ navigation }) {
-  const { theme, hotel } = useTheme();
+  const { theme, hotel, appConfig } = useTheme();
+  const homeSections = getHomeSections(appConfig);
+  const labels = appConfig?.labels || {};
+  const canBook = isFeatureEnabled(appConfig, 'guest_booking', true) && !appConfig?.maintenance?.enabled;
   const { user }         = useAuth();
   const { currency }     = useBooking();
 
@@ -241,7 +245,7 @@ export default function HomeScreen({ navigation }) {
                 They live inside the same layer as the photo so they always paint above it. */}
             {!!hotel.hero_type && (
               <>
-                <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(6,15,10,${Math.min(Math.max(hotel.hero_overlay ?? 0.45, 0.35), 0.85)})` }]} />
+                <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(6,15,10,${Math.min(Math.max(hotel.hero_overlay ?? 0.5, 0), 0.95)})` }]} />
                 <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.55)']} style={[StyleSheet.absoluteFill, { top: '35%' }]} />
               </>
             )}
@@ -255,19 +259,17 @@ export default function HomeScreen({ navigation }) {
             <Text style={styles.heroHotelName}>{hotel.name || ''}</Text>
             <View style={[styles.heroLine, { backgroundColor: theme.secondary }]} />
             {!!hotel.tagline && <Text style={styles.heroTagline}>{hotel.tagline}</Text>}
-            <TouchableOpacity
+            {canBook && <TouchableOpacity
               style={[styles.heroBtn, { backgroundColor: theme.secondary }]}
               onPress={() => navigation.navigate('Rooms')}
               activeOpacity={0.85}
             >
-              <Text style={[styles.heroBtnText, { color: theme.primary }]}>Explore Rooms →</Text>
-            </TouchableOpacity>
+              <Text style={[styles.heroBtnText, { color: theme.primary }]}>{labels.explore_rooms || 'Explore Rooms'} →</Text>
+            </TouchableOpacity>}
           </Animated.View>
         </View>
 
-        <HomeSearch />
-
-        {/* STATS — real data from API */}
+        {/* STATS — real data from the PMS */}
         {displayStats.length > 0 && (
           <View style={[styles.statsBar, { backgroundColor: theme.white }]}>
             {displayStats.map(s => (
@@ -280,85 +282,49 @@ export default function HomeScreen({ navigation }) {
         )}
 
         <View style={styles.body}>
-          {/* ROOMS */}
-          <SectionTitle title="Featured Rooms" sub="Handcrafted for your comfort" theme={theme} />
-          {loadingRooms
-            ? [1,2,3].map(i => <RoomCardSkeleton key={i} />)
-            : rooms.length > 0
-              ? rooms.map(r => (
-                  <RoomCard
-                    key={r.id}
-                    room={r}
-                    theme={theme}
-                    currency={currency}
-                    onPress={() => navigation.navigate('RoomDetail', { room: r })}
-                  />
-                ))
-              : <Text style={[styles.empty, { color: theme.textLight }]}>No rooms available</Text>
-          }
-          <TouchableOpacity
-            style={[styles.viewAllBtn, { borderColor: theme.primary }]}
-            onPress={() => navigation.navigate('Rooms')}
-          >
-            <Text style={[styles.viewAllText, { color: theme.primary }]}>View All Rooms →</Text>
-          </TouchableOpacity>
-
-          {/* AMENITIES — 3 cards, then "Explore more" */}
-          {amenities.length > 0 && (
-            <>
-              <SectionTitle title="Amenities" sub="Everything you need" theme={theme} />
-              {amenities.slice(0, 3).map((a, i) => (
-                <AmenityCard key={a.id ?? i} amenity={a} onPress={() => navigation.navigate('AmenityDetail', { amenity: a })} />
-              ))}
-              <TouchableOpacity
-                style={[styles.moreBtn, { borderColor: theme.primary }]}
-                onPress={() => navigation.navigate('Amenities')}
-                activeOpacity={0.85}
-              >
+          {appConfig?.maintenance?.enabled && <View style={[styles.maintenanceBanner, { backgroundColor: '#fff4dc', borderColor: theme.secondary }]}><Text style={{ color: theme.primary, fontWeight: '800', marginBottom: 3 }}>Temporary maintenance</Text><Text style={{ color: '#65583f', fontSize: 12, lineHeight: 18 }}>{appConfig.maintenance.message || 'Some services may be temporarily unavailable.'}</Text></View>}
+          {homeSections.map(section => {
+            const title = section.title || '';
+            if (section.id === 'search') return canBook ? <View key={section.id}><SectionTitle title={title || 'Find your stay'} theme={theme} /><HomeSearch /></View> : null;
+            if (section.id === 'featured_rooms') return <View key={section.id}>
+              <SectionTitle title={title || 'Featured Rooms'} sub="Handcrafted for your comfort" theme={theme} />
+              {loadingRooms ? [1,2,3].map(i => <RoomCardSkeleton key={i} />) : rooms.length > 0 ? rooms.map(r => (
+                <RoomCard key={r.id} room={r} theme={theme} currency={currency} labels={labels} onPress={() => navigation.navigate('RoomDetail', { room: r })} />
+              )) : <Text style={[styles.empty, { color: theme.textLight }]}>No rooms available</Text>}
+              <TouchableOpacity style={[styles.viewAllBtn, { borderColor: theme.primary }]} onPress={() => navigation.navigate('Rooms')}>
+                <Text style={[styles.viewAllText, { color: theme.primary }]}>{labels.explore_rooms || 'View All Rooms'} →</Text>
+              </TouchableOpacity>
+            </View>;
+            if (section.id === 'amenities') return amenities.length > 0 ? <View key={section.id}>
+              <SectionTitle title={title || 'Amenities'} sub="Everything you need" theme={theme} />
+              {amenities.slice(0, 3).map((a, i) => <AmenityCard key={a.id ?? i} amenity={a} onPress={() => navigation.navigate('AmenityDetail', { amenity: a })} />)}
+              <TouchableOpacity style={[styles.moreBtn, { borderColor: theme.primary }]} onPress={() => navigation.navigate('Amenities')} activeOpacity={0.85}>
                 <Text style={[styles.moreBtnText, { color: theme.primary }]}>Explore more amenities →</Text>
               </TouchableOpacity>
-            </>
-          )}
-
-          {/* REVIEWS */}
-          {reviews.length > 0 && (
-            <>
-              <SectionTitle title="Guest Reviews" sub="What our guests say" theme={theme} />
+            </View> : null;
+            if (section.id === 'reviews') return reviews.length > 0 ? <View key={section.id}>
+              <SectionTitle title={title || 'Guest Reviews'} sub="What our guests say" theme={theme} />
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.reviewsRow}>
                 {reviews.map((r, i) => <ReviewCard key={i} review={r} theme={theme} />)}
               </ScrollView>
-            </>
-          )}
-
-          {/* BLOG */}
-          {blog.length > 0 && (
-            <>
-              <SectionTitle title="From Our Blog" theme={theme} />
-              {blog.slice(0, 1).map((post, i) => (
-                <AnimatedCard
-                  key={i}
-                  onPress={() => navigation.navigate('BlogPost', { post })}
-                  style={styles.blogCard}
-                >
-                  {!!post.featured_image && <Image source={{ uri: imgUrl(post.featured_image) }} style={{ width: '100%', height: 150 }} />}
-                  <View style={styles.blogContent}>
-                    <Text style={[styles.blogTitle, { color: theme.primary }]} numberOfLines={2}>{post.title}</Text>
-                    <Text style={[styles.blogExcerpt, { color: theme.textLight }]} numberOfLines={2}>{post.excerpt || post.summary}</Text>
-                    <Text style={[styles.blogDate, { color: theme.secondary }]}>
-                      {post.published_at ? new Date(post.published_at).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : ''}
-                    </Text>
-                  </View>
-                </AnimatedCard>
-              ))}
-              <TouchableOpacity
-                style={[styles.moreBtn, { borderColor: theme.primary }]}
-                onPress={() => navigation.navigate('Blog')}
-                activeOpacity={0.85}
-              >
+            </View> : null;
+            if (section.id === 'blog') return blog.length > 0 ? <View key={section.id}>
+              <SectionTitle title={title || 'From Our Blog'} theme={theme} />
+              {blog.slice(0, 1).map((post, i) => <AnimatedCard key={i} onPress={() => navigation.navigate('BlogPost', { post })} style={styles.blogCard}>
+                {!!post.featured_image && <Image source={{ uri: imgUrl(post.featured_image) }} style={{ width: '100%', height: 150 }} />}
+                <View style={styles.blogContent}>
+                  <Text style={[styles.blogTitle, { color: theme.primary, fontFamily: theme.fontHeading }]} numberOfLines={2}>{post.title}</Text>
+                  <Text style={[styles.blogExcerpt, { color: theme.textLight }]} numberOfLines={2}>{post.excerpt || post.summary}</Text>
+                  <Text style={[styles.blogDate, { color: theme.secondary }]}>{post.published_at ? new Date(post.published_at).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : ''}</Text>
+                </View>
+              </AnimatedCard>)}
+              <TouchableOpacity style={[styles.moreBtn, { borderColor: theme.primary }]} onPress={() => navigation.navigate('Blog')} activeOpacity={0.85}>
                 <Text style={[styles.moreBtnText, { color: theme.primary }]}>View all posts →</Text>
               </TouchableOpacity>
-            </>
-          )}
+            </View> : null;
+            // Offers are reserved for a future dedicated PMS offers endpoint; don't fabricate content.
+            return null;
+          })}
 
           {/* CONTACT */}
           <View style={[styles.contactCard, { backgroundColor: theme.primary }]}>
@@ -397,6 +363,7 @@ const styles = StyleSheet.create({
   statValue: { fontSize: 22, fontWeight: '800' },
   statLabel: { fontSize: 11, marginTop: 2, textTransform: 'uppercase', letterSpacing: 0.5 },
   body: { padding: 20 },
+  maintenanceBanner: { borderWidth: 1, borderRadius: 14, padding: 14, marginBottom: 14 },
   sectionHeader: { marginBottom: 16, marginTop: 28 },
   sectionTitle: { fontSize: 24, fontWeight: '800', letterSpacing: -0.5 },
   sectionSub: { fontSize: 14, marginTop: 4, marginBottom: 10 },

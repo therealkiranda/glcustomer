@@ -8,7 +8,7 @@ import {
   TouchableOpacity, Modal, FlatList, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { useTheme } from '../../context/ThemeContext';
-import { useBooking } from '../../context/BookingContext';
+import { useBooking, formatPrice } from '../../context/BookingContext';
 import { useAuth } from '../../context/AuthContext';
 
 const ID_TYPES = ['Passport','Citizenship','Driving Licence','Voter ID','Other'];
@@ -121,8 +121,9 @@ function validateGuest(g, user, pw, pw2) {
 function ErrText({ msg }) { return msg ? <Text style={{ color: '#dc2626', fontSize: 12, marginTop: -8, marginBottom: 10 }}>{msg}</Text> : null; }
 
 export default function BookingStep2Screen({ navigation }) {
-  const { theme }  = useTheme();
+  const { theme, appConfig }  = useTheme();
   const { booking, updateBooking } = useBooking();
+  const labels = appConfig?.labels || {};
   const { user }   = useAuth();
 
   const saved = booking.guestDetails || {};
@@ -163,6 +164,11 @@ export default function BookingStep2Screen({ navigation }) {
 
   const set = (k, v) => { setForm(p => ({ ...p, [k]: v })); if (errors[k]) setErrors(e => ({ ...e, [k]: undefined })); };
 
+  const summaryRooms = booking.selectedRooms?.length || 1;
+  const summaryGuests = booking.selectedRooms?.length
+    ? booking.selectedRooms.reduce((total, room) => total + (Number(room.adults) || 1) + (Number(room.children) || 0), 0)
+    : (Number(booking.adults) || 1) + (Number(booking.children) || 0);
+
   const handleNext = () => {
     const errs = validateGuest(form, user, pw, pw2);
     setErrors(errs);
@@ -196,9 +202,17 @@ export default function BookingStep2Screen({ navigation }) {
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 140 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        <View style={styles.bookingSummary}>
+          <Text style={[styles.summaryEyebrow, { color: theme.textLight }]}>{labels.booking_summary || 'Booking summary'}</Text>
+          <Text style={[styles.summaryMain, { color: theme.primary }]}>{booking.checkIn || 'Check-in not selected'}  ·  {booking.checkOut || 'Check-out not selected'}</Text>
+          <Text style={[styles.summarySub, { color: theme.textLight }]}>{summaryRooms} room(s) · {summaryGuests} guest(s)</Text>
+          {booking.quote?.total != null && <Text style={[styles.summaryTotal, { color: theme.primary }]}>Total · {formatPrice(booking.quote.total)}</Text>}
+        </View>
         {!user && (
-          <TouchableOpacity onPress={() => navigation.getParent()?.navigate('Login')} style={[styles.card, { backgroundColor: theme.primary + '10' }]}>
-            <Text style={{ color: theme.primary, fontWeight: '700', fontSize: 13 }}>Already have an account? <Text style={{ textDecorationLine: 'underline' }}>Sign in</Text> to fill this in for you.</Text>
+          <TouchableOpacity onPress={() => navigation.getParent()?.navigate('Login')} activeOpacity={0.85} style={[styles.returningCard, { backgroundColor: '#fbf5e9', borderColor: theme.secondary + '70' }]}>
+            <View style={[styles.returningIcon, { backgroundColor: theme.secondary + '28' }]}><Text style={{ fontSize: 17 }}>🔐</Text></View>
+            <View style={{ flex: 1 }}><Text style={[styles.returningTitle, { color: theme.primary }]}>{labels.returning_guest || 'Returning guest?'}</Text><Text style={[styles.returningSub, { color: '#756b5a' }]}>Sign in to quickly fill your details.</Text></View>
+            <Text style={[styles.signInAction, { color: theme.primary }]}>{labels.sign_in || 'Sign in'} →</Text>
           </TouchableOpacity>
         )}
 
@@ -274,7 +288,17 @@ const styles = StyleSheet.create({
   stepDots: { flex: 1, flexDirection: 'row', justifyContent: 'flex-end', gap: 6, alignItems: 'center' },
   stepDot: { width: 8, height: 8, borderRadius: 4 },
   content: { padding: 16, gap: 12, paddingBottom: 48 },
-  card: { borderRadius: 16, padding: 16, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 3 },
+  card: { borderRadius: 16, padding: 16, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.04, shadowRadius: 6, elevation: 2 },
+  bookingSummary: { backgroundColor: '#fff', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#ece8df' },
+  summaryEyebrow: { fontSize: 10, fontWeight: '800', letterSpacing: 1.1, textTransform: 'uppercase', marginBottom: 5 },
+  summaryMain: { fontSize: 14, fontWeight: '800' },
+  summarySub: { fontSize: 12, marginTop: 4 },
+  summaryTotal: { fontSize: 13, fontWeight: '800', marginTop: 7 },
+  returningCard: { borderWidth: 1, borderRadius: 15, padding: 13, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  returningIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  returningTitle: { fontSize: 13, fontWeight: '800' },
+  returningSub: { fontSize: 11, marginTop: 3 },
+  signInAction: { fontSize: 12, fontWeight: '800' },
   cardTitle: { fontSize: 14, fontWeight: '700', marginBottom: 14 },
   row: { flexDirection: 'row', gap: 10 },
   half: { flex: 1 },
